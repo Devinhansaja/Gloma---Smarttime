@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import ProfitChart from "./ProfitChart";
+import { useSellerAccount } from "./SellerShell";
 import OrderDrawer, { Pill } from "./OrderDrawer";
 import { Icon } from "@/components/ui/Icons";
 import { ORDERS, PAYOUTS, PRODUCTS, SAMPLE_TODAY, SELLER, STATUS, WEEKLY_PROFIT, fmtDate, fmtMonth, orderProfit, orderTotal, rs, type Order, type OrderStatus } from "@/store/data";
@@ -11,6 +12,7 @@ import { useStore } from "@/store/state";
 const daysAgo = (iso: string) => (Date.parse(SAMPLE_TODAY) - Date.parse(iso.slice(0, 10))) / 864e5;
 
 export default function Overview() {
+  const account = useSellerAccount();
   const { mine } = useStore();
   const [open, setOpen] = useState<Order | null>(null);
   const last30 = ORDERS.filter((o) => daysAgo(o.date) <= 30 && o.status !== "returned");
@@ -29,8 +31,8 @@ export default function Overview() {
     <>
       <div className="d-top">
         <div>
-          <p className="s-label">{fmtDate(SAMPLE_TODAY)} 2026 · {SELLER.shop}</p>
-          <h1>Ayubowan, {SELLER.name}.</h1>
+          <p className="s-label">{fmtDate(SAMPLE_TODAY)} 2026 · {account?.shop?.name ?? SELLER.shop}</p>
+          <h1>Ayubowan, {account?.name.split(" ")[0] ?? SELLER.name}.</h1>
           <p>{openOrders} orders are on their way. Here is your shop at a glance.</p>
         </div>
         <div className="d-actions">

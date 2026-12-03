@@ -605,3 +605,31 @@
 .d-link-btn { justify-self: start; font-size: .85rem; font-weight: 600; color: var(--blue-700); text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 900px) { .d-acts { justify-content: flex-end; } .d-prow > .d-acts .s-btn { flex: 0 0 auto; } }
 @media (max-width: 900px) { .d-edit span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .d-prow > .d-acts .d-edit { width: 36px; padding: 0; justify-content: center; } }
+
+/* ---------- Real account forms (Phase 1) ---------- */
+.s-field__hint { font-size: .8rem; color: var(--muted); }
+.s-ok { padding: .8rem 1rem; border-radius: 14px; background: var(--paper-2); color: var(--ink); font-size: .9rem; }
+.s-review { display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.s-review > div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1rem; padding: .65rem 0; border-bottom: 1px solid var(--rule); font-size: .92rem; }
+.s-review dt { color: var(--muted); }
+.s-review dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+.s-check { display: flex; gap: .7rem; align-items: flex-start; font-size: .9rem; line-height: 1.45; cursor: pointer; }
+.s-check input { width: 1.15rem; height: 1.15rem; margin-top: .15rem; flex: none; accent-color: var(--ink); }
+.s-steps { display: grid; gap: .8rem; padding-left: 1.2rem; font-size: .92rem; }
+.s-steps li { padding-left: .2rem; }
+.s-secret { display: block; margin: .5rem 0 .3rem; padding: .7rem .9rem; border-radius: 12px; background: var(--paper-2); font-family: var(--mono); font-size: .9rem; letter-spacing: .04em; overflow-wrap: anywhere; user-select: all; color: var(--ink); }
+.s-btn[disabled] { opacity: .6; cursor: progress; }
+.d-user { display: grid; gap: .1rem; font-size: .8rem; color: rgba(255,255,255,.65); padding: 0 .9rem; overflow-wrap: anywhere; }
+.d-user b { color: #fff; font-weight: 600; font-size: .86rem; }
+.d-signout { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .7rem .8rem; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: .92rem; font-weight: 500; text-align: left; cursor: pointer; transition: background-color .2s, color .2s; }
+.d-signout:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.d-nav__soon { display: flex; align-items: center; gap: .75rem; padding: .7rem .8rem; font-size: .92rem; color: rgba(255,255,255,.4); cursor: default; }
+.d-nav__soon .c { margin-left: auto; font-size: .7rem; padding: .1rem .45rem; border-radius: 99px; background: rgba(255,255,255,.08); }
+.p-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 1rem; margin-block: 1.5rem; }
+.p-stat { border: 1px solid var(--rule); border-radius: 18px; padding: 1.1rem 1.2rem; background: var(--card); }
+.p-stat span { display: block; font-size: .82rem; color: var(--muted); }
+.p-stat b { display: block; font-size: 1.9rem; font-weight: 600; letter-spacing: -.03em; color: var(--ink); margin-top: .3rem; }
+.p-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.p-table th, .p-table td { text-align: left; padding: .6rem .7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.p-table th { font-weight: 600; color: var(--muted); font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
+.p-scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 16px; background: var(--card); }

@@ -1,6 +1,7 @@
 # dependencies and build output
 node_modules/
 .next/
+.next-e2e/
 out/
 *.tsbuildinfo
 next-env.d.ts
@@ -21,3 +22,6 @@ Thumbs.db
 
 # Vercel CLI project link
 .vercel/
+
+# Local development database (PGlite)
+.data/

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { createContext, useContext } from "react";
 import { usePathname } from "next/navigation";
 import Logo from "@/components/ui/Logo";
 import { Icon } from "@/components/ui/Icons";
-import { ORDERS, SELLER } from "@/store/data";
+import { ORDERS } from "@/store/data";
+import { signOutAction } from "@/server/auth/actions";
+
+export type SellerAccount = { name: string; email: string; shop: { name: string; handle: string; status: string } | null };
 
 const NAV = [
   { href: "/seller", label: "Overview", icon: "dash" },
@@ -14,17 +18,22 @@ const NAV = [
   { href: "/seller/shop", label: "My shop", icon: "store" },
 ];
 
-export default function SellerShell({ children }: { children: React.ReactNode }) {
+const AccountCtx = createContext<SellerAccount | null>(null);
+/** The signed-in seller (name, email, shop) for components inside the seller hub. */
+export const useSellerAccount = () => useContext(AccountCtx);
+
+export default function SellerShell({ account, children }: { account: SellerAccount; children: React.ReactNode }) {
   const path = usePathname();
   const isCur = (href: string) => (href === "/seller" ? path === href : path.startsWith(href));
 
   return (
+    <AccountCtx.Provider value={account}>
     <div className="d-shell">
       <aside className="d-side" aria-label="Seller hub">
         <Link href="/" aria-label="Smarttime.lk home"><Logo tone="light" /></Link>
         <div className="d-side__shop">
-          <b>{SELLER.shop}</b>
-          <span>/s/{SELLER.handle}</span>
+          <b>{account.shop?.name ?? "No shop yet"}</b>
+          {account.shop && <span>/s/{account.shop.handle}</span>}
         </div>
         <nav className="d-nav" aria-label="Seller sections">
           {NAV.map((n) => (
@@ -36,7 +45,10 @@ export default function SellerShell({ children }: { children: React.ReactNode })
         </nav>
         <div className="d-side__foot d-nav">
           <Link href="/shop"><Icon id="bag" size={19} /> Catalogue</Link>
-          <Link href="/signin"><Icon id="logout" size={19} /> Sign out</Link>
+          <div className="d-user"><b>{account.name}</b>{account.email}</div>
+          <form action={signOutAction}>
+            <button type="submit" className="d-signout"><Icon id="logout" size={19} /> Sign out</button>
+          </form>
         </div>
       </aside>
 
@@ -44,18 +56,26 @@ export default function SellerShell({ children }: { children: React.ReactNode })
         <div className="d-mob">
           <Link href="/" aria-label="Smarttime.lk home"><Logo tone="light" /></Link>
           <Link href="/shop" style={{ marginLeft: "auto", fontSize: ".85rem", fontWeight: 600 }}>Catalogue</Link>
+          <form action={signOutAction}><button type="submit" style={{ fontSize: ".85rem", fontWeight: 600, marginLeft: ".9rem" }}>Sign out</button></form>
         </div>
         <nav className="d-tabs" aria-label="Seller sections">
           {NAV.map((n) => <Link key={n.href} href={n.href} aria-current={isCur(n.href) ? "page" : undefined}>{n.label}</Link>)}
         </nav>
         <main id="main" className="d-main">
+          {account.shop?.status === "pending_approval" && (
+            <div className="d-banner" role="status">
+              <span className="s-demo">Awaiting approval</span>
+              <span>Smarttime is reviewing your shop. You can look around; customers can&apos;t see your shop yet.</span>
+            </div>
+          )}
           <div className="d-banner" role="note">
             <span className="s-demo">Sample data</span>
-            <span>This seller hub shows example orders, customers and payouts. It is not connected to a real account.</span>
+            <span>You are signed in to your real account. Orders, customers, products and payouts below are still examples until those parts are connected.</span>
           </div>
           {children}
         </main>
       </div>
     </div>
+    </AccountCtx.Provider>
   );
 }

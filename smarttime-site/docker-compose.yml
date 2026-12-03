@@ -1,0 +1,17 @@
+# Optional: a local PostgreSQL server for machines with Docker.
+#   docker compose up -d db
+#   DATABASE_URL=postgres://smarttime:smarttime@localhost:5432/smarttime npm run db:migrate
+# Development credentials only. Do not reuse them anywhere else.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: smarttime
+      POSTGRES_PASSWORD: smarttime
+      POSTGRES_DB: smarttime
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

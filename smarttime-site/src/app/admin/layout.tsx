@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import "@/styles/store.css";
+import PortalShell from "@/components/admin/PortalShell";
+import { requirePermission } from "@/server/auth/session";
+import { STAFF_ROLES } from "@/server/auth/rbac";
+
+export const metadata: Metadata = { title: { default: "Admin", template: "%s · Admin | Smarttime.lk" }, robots: { index: false, follow: false } };
+
+const NAV = [
+  { href: "/admin", label: "Overview", icon: "dash" },
+  { href: "/admin/users", label: "Users", icon: "user", soon: true },
+  { href: "/admin/sellers", label: "Sellers", icon: "store", soon: true },
+  { href: "/admin/suppliers", label: "Suppliers", icon: "truck", soon: true },
+  { href: "/admin/products", label: "Products", icon: "box", soon: true },
+  { href: "/admin/orders", label: "Orders", icon: "receipt", soon: true },
+  { href: "/admin/payouts", label: "Payouts", icon: "wallet", soon: true },
+  { href: "/admin/settings", label: "Settings", icon: "sliders", soon: true },
+];
+
+export default async function AdminLayout({ children }: { children: React.ReactNode }) {
+  const auth = await requirePermission("admin.access", "/admin");
+  const roles = auth.grants.filter((g) => STAFF_ROLES.includes(g.role)).map((g) => g.role.replace(/_/g, " "));
+  return <PortalShell area="Smarttime admin" user={{ name: auth.user.fullName, email: auth.user.email }} roles={roles} nav={NAV}>{children}</PortalShell>;
+}

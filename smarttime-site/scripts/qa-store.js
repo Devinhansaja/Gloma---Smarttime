@@ -14,6 +14,7 @@ const BROWSER = process.env.BROWSER_PATH || "C:/Program Files/BraveSoftware/Brav
 const VIEWPORTS = { 1440: [1440, 900], 1024: [1024, 768], 768: [768, 1024], 390: [390, 844], 360: [360, 780] };
 const only = process.argv[4] ? process.argv[4].split(",").map(Number) : [1440, 390];
 
+// Pages visited while signed in as the test seller (public pages look the same signed in or out).
 const PAGES = [
   ["shop", "/shop"],
   ["shop-filtered", "/shop?origin=local&sort=low"],
@@ -22,6 +23,8 @@ const PAGES = [
   ["checkout-empty", "/checkout"],
   ["signin", "/signin"],
   ["create-shop", "/create-shop"],
+  ["forgot-password", "/forgot-password"],
+  ["verify-email-sent", "/verify-email?sent=1&email=someone%40example.test"],
   ["storefront", "/s/nadee-online-mart"],
   ["seller", "/seller"],
   ["seller-orders", "/seller/orders"],
@@ -52,6 +55,12 @@ const PAGES = [
       report.push({ w, name, overflow, wide: wide.join(" "), errors: errors.join(" | ").slice(0, 300) });
       errors = [];
     };
+    // The seller hub needs a real session: sign in with the development test seller (see scripts/seed-dev.ts).
+    await page.goto(BASE + "/signin", { waitUntil: "load" });
+    await page.fill("#si-email", "seller@dev.smarttime.test");
+    await page.fill("#si-pw", "Dev-seller-2026!");
+    await page.getByRole("button", { name: /^sign in$/i }).click();
+    await page.waitForURL(/\/seller$/, { timeout: 30000 });
     for (const [name, url] of PAGES) {
       await page.goto(BASE + url, { waitUntil: "load" });
       await page.waitForTimeout(700);
@@ -92,10 +101,14 @@ const PAGES = [
     await check("order-dialog");
     await page.screenshot({ path: path.join(OUT, `${w}-order-dialog.png`) });
 
-    // Create shop step 2
+    // Create shop: step 1 validation (signed-out view)
+    await ctx.clearCookies();
     await page.goto(BASE + "/create-shop", { waitUntil: "load" });
     await page.waitForTimeout(400);
-    await check("create-shop-reload");
+    await page.getByRole("button", { name: /continue/i }).first().click();
+    await page.waitForTimeout(300);
+    await check("create-shop-errors");
+    await page.screenshot({ path: path.join(OUT, `${w}-create-shop-errors.png`), fullPage: true });
     await ctx.close();
   }
   await browser.close();

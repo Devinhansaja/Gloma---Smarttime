@@ -2,14 +2,16 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The end-to-end test runs a second dev server with its own build folder.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   devIndicators: false,
   images: { formats: ["image/avif", "image/webp"] },
-  // Common "admin" addresses lead to the seller hub (temporary redirects, so they can change later).
+  // Database drivers run on the server only and must not be bundled (PGlite ships WASM + data files).
+  serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // Common account addresses lead to the real pages (temporary redirects, so they can change later).
   async redirects() {
     return [
-      { source: "/admin", destination: "/seller", permanent: false },
-      { source: "/admin/:path*", destination: "/seller", permanent: false },
       { source: "/dashboard", destination: "/seller", permanent: false },
       { source: "/dashboard/:path*", destination: "/seller", permanent: false },
       { source: "/account", destination: "/seller", permanent: false },

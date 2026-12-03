@@ -1,0 +1,46 @@
+# Security
+
+What Phase 1 implements, and what is still open. Report anything that looks wrong to the Smarttime owner before launch.
+
+## Authentication
+
+| Control | Implementation |
+|---|---|
+| Password storage | scrypt (N=2¹⁷, r=8, p=1, 16-byte salt, 64-byte key), parameters stored per hash, automatic rehash on sign-in if they change |
+| Password policy | 10–128 characters, letters plus a number or symbol |
+| Sessions | 256-bit random token in an `httpOnly`, `SameSite=Lax` cookie (`Secure` and `__Host-` prefix in production). Database stores only its SHA-256. 30-day sliding expiry; 12 hours for staff |
+| Account enumeration | Same message for unknown email and wrong password; equal hashing time (dummy hash); password reset and resend-verification answer the same either way |
+| Rate limits | Sign-in: 30 per 15 min per IP, 5 failures per 15 min per account. Registration: 10 per hour per IP. Reset: 3 per hour per email, 10 per IP. Two-step codes: 5 per 15 min. Handle checks: 120 per minute |
+| Email verification | Required before first sign-in; token 48 h, single use, hash stored; confirmed by a button (link scanners can't use it up) |
+| Password reset | Token 1 h, single use; ends every session of the account |
+| Suspension | Suspended or disabled accounts are rejected at sign-in and every request; suspension ends their sessions |
+| Two-step verification | TOTP (RFC 6238) required for Super Admin, Platform Admin and Finance Officer; optional for others later. Secret encrypted with AES-256-GCM (`APP_ENCRYPTION_KEY`). Staff pages are unreachable until the code is verified for that session |
+| Redirects | Post-sign-in `next` accepts same-site paths only (no open redirect) |
+| CSRF | Server actions only accept same-origin POSTs (Next.js checks Origin); cookies are SameSite=Lax |
+
+## Authorisation
+
+- Permission matrix in `src/server/auth/rbac.ts`, reviewed with the code. Every protected layout calls `requirePermission`.
+- Tenant isolation: seller grants are scoped to one shop, supplier grants to one organisation. Data loaders filter by the user's grants; staff are **not** implicitly members of tenant shops.
+- Separation of duties: Platform Admin cannot approve or execute payouts; Support Officer cannot see finance.
+- `proxy.ts` is only an optimistic check; the authoritative check is always on the server next to the data.
+
+## Audit
+
+`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. A database trigger blocks UPDATE, DELETE and TRUNCATE.
+
+## Secrets
+
+- `.env*` files are git-ignored; `.env.example` holds names only.
+- Development test accounts exist only in `scripts/seed-dev.ts`, use the reserved `.test` domain, and the seed refuses to run in production.
+- `/dev/outbox` returns 404 in production unless `ENABLE_DEV_TOOLS=true`.
+
+## Open items (before launch)
+
+1. Choose a hosted PostgreSQL and set `APP_ENCRYPTION_KEY` in production (owner decision).
+2. Email provider for real verification / reset emails (credentials needed).
+3. Recovery codes for lost authenticator devices (today a Super Admin must reset it manually; the reset screen is Phase 2).
+4. Content-Security-Policy and other security headers review (Phase 8).
+5. Google sign-in: interface planned; needs OAuth credentials.
+6. Rate limits are PostgreSQL-backed; move to Redis if traffic requires it.
+7. Data-retention rules under the Personal Data Protection Act No. 9 of 2022 (business policy).

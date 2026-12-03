@@ -1,0 +1,56 @@
+# System architecture
+
+Status: Phase 1 (foundation). Later phases add modules in the same structure.
+
+## Shape
+
+A **modular monolith** inside the existing Next.js 16 app (`smarttime-site/`). One deployable; each business module lives in `src/server/<module>` and can be split out later if load requires it.
+
+```
+Browser ──► Next.js (App Router, React 19)
+              ├─ src/proxy.ts            optimistic cookie check for /seller, /admin, /supplier
+              ├─ src/app/**              pages (server components) + client components
+              ├─ src/server/auth/actions.ts   server actions (the only write entry points in Phase 1)
+              └─ src/server/**           domain code (no React), called by actions and pages
+                     ├─ auth/            service, sessions, RBAC, TOTP, validation
+                     ├─ db/              schema (Drizzle), open.ts (driver switch), client.ts (singleton)
+                     └─ lib/             crypto helpers
+                            │
+                            ▼
+                PostgreSQL  ── production: PostgreSQL 15+ via `pg` (DATABASE_URL=postgres://…)
+                            ── development/tests: PGlite (PostgreSQL compiled to WASM, in-process)
+```
+
+## Layers and rules
+
+| Layer | Location | Rule |
+|---|---|---|
+| Pages | `src/app` | Read data through server code; protected layouts call `requirePermission`. |
+| Client components | `src/components` | Never trusted. Client-side validation is a convenience only. |
+| Server actions | `src/server/auth/actions.ts` | Validate input with zod, call the service, set cookies, redirect. |
+| Services | `src/server/auth/service.ts` | Framework-free functions taking the `db` handle; all business rules; tested directly. |
+| RBAC | `src/server/auth/rbac.ts` | Pure functions: role → permissions, tenant scope checks. |
+| Data | `src/server/db` | Drizzle schema, SQL migrations in `drizzle/`. |
+
+## Request flow: protected page
+
+1. `proxy.ts`: no session cookie → redirect to `/signin?next=…`. Otherwise refresh the cookie lifetime.
+2. Layout calls `requirePermission(perm)` → `getAuth()` (cached per request) hashes the cookie token, loads the session + user + role grants, rejects expired sessions and non-active accounts, applies sliding expiry.
+3. Users with pending two-step verification go to `/signin/mfa`; users without the permission go to their own home.
+4. Tenant data is filtered by the user's grants (`sellerShops`, supplier organisation IDs).
+
+## Existing front end
+
+The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; its orders, products and payouts remain sample data (marked on screen) until Phases 3–6.
+
+## Environments
+
+| | Development | Tests | Production |
+|---|---|---|---|
+| Database | PGlite at `.data/dev-db` (auto-migrated) | PGlite in memory (Vitest) and `.data/e2e-db` (E2E) | PostgreSQL 15+, `npm run db:migrate` on deploy |
+| Email | Dev outbox table, `/dev/outbox` | same | Provider adapter (not configured yet; needs credentials) |
+| Encryption key | fixed dev key | fixed test key | `APP_ENCRYPTION_KEY` required |
+
+PGlite allows one process per data folder: stop `npm run dev` before `npm run db:seed`.
+
+**Not yet decided (needs the owner):** the hosted production PostgreSQL provider. Vercel serverless functions cannot use PGlite on disk, so the deployed preview cannot use accounts until a database is chosen.
