@@ -1,0 +1,20 @@
+# dependencies and build output
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# local tooling and secrets
+.claude/
+.env*
+!.env.example
+
+# large local working files
+*/scripts/frames/
+# QA screenshots (~150 MB, regenerate with the scripts in each project's scripts/ folder)
+*/docs/screenshots/
+
+# OS clutter
+.DS_Store
+Thumbs.db
