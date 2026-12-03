@@ -18,3 +18,6 @@ next-env.d.ts
 # OS clutter
 .DS_Store
 Thumbs.db
+
+# Vercel CLI project link
+.vercel/

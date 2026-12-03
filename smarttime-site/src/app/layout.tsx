@@ -8,6 +8,7 @@ const poppins = Poppins({ subsets: ["latin"], weight: ["300", "400", "500", "600
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500", "600"], display: "swap", variable: "--font-mono" });
 
 export const metadata: Metadata = {
+  ...(process.env.NEXT_PUBLIC_NOINDEX === "1" ? { robots: { index: false, follow: false } } : {}),
   metadataBase: new URL(site.url),
   title: { default: "Smarttime.lk | Start your dropshipping business in Sri Lanka", template: "%s | Smarttime.lk" },
   description: site.description,
