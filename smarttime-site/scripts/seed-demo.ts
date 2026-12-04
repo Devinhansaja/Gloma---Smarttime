@@ -5,6 +5,7 @@
  * Unlike scripts/seed-dev.ts it creates NO account anyone can sign in to:
  * - "Demo Supplier (sample)" and "Demo Shop (sample)" belong to users with no password and an .invalid email, which can
  *   never receive mail, so neither sign-in nor a password reset can reach them. Staff manage them from Admin.
+ *   To sign in as them, give them passwords with scripts/demo-passwords.ts (written to a git-ignored file only).
  * - Product photos go into the database (stored_files), like uploads with STORAGE_DRIVER=database.
  * Adds the sample catalogue (39 products with their Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the
  * demo supplier, with opening stock, and eight of them in the demo shop at the sample prices.

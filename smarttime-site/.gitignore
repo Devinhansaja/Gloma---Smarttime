@@ -10,3 +10,4 @@ scripts/frames
 
 # Private one-off secrets written by scripts (see scripts/create-admin.ts)
 .admin-password.local
+.demo-passwords.local
