@@ -124,8 +124,9 @@ async function signIn(page, email, password) {
       await first.scrollIntoViewIfNeeded();
       const imgOk = await first.evaluate((i) => (i.complete ? Promise.resolve() : new Promise((r, j) => { i.onload = r; i.onerror = j; })).then(() => i.naturalWidth === 900));
       expect(imgOk, "photo should be served at 900px");
-      await sup.getByRole("button", { name: /submit for review/i }).click();
-      await sup.getByText("must be approved before products can be submitted").waitFor({ timeout: 15000 });
+      // The page says why it cannot be sent yet, and the button stays off until it can.
+      await sup.getByText("Before you can submit: supplier account approved.").waitFor({ timeout: 15000 });
+      expect(await sup.getByRole("button", { name: /submit for review/i }).isDisabled(), "submit is disabled until the supplier is approved");
       expect(await sup.getByText("Rs 1,450.50").first().isVisible(), "price history shows Rs 1,450.50");
     });
 
@@ -148,6 +149,7 @@ async function signIn(page, email, password) {
 
     await step("Supplier submits the product; admin approves it", async () => {
       await sup.goto(productUrl);
+      await sup.getByText("Ready: press Submit for review").waitFor();
       await sup.getByRole("button", { name: /submit for review/i }).click();
       await sup.getByText("Waiting for Smarttime's review.").waitFor({ timeout: 15000 });
       await adm.goto(`${BASE}/admin/products`);

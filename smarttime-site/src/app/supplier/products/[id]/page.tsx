@@ -20,11 +20,25 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
   if (!data || data.product.organizationId !== org.id) notFound();
   const { product: p, variants, images, history } = data;
   const canSubmit = ["draft", "rejected"].includes(p.status);
+  // What submitProduct() checks, shown up front so a draft is never left unsent without the supplier knowing why.
+  const checks = [
+    { label: "Category chosen", ok: !!p.categoryId },
+    { label: "Description of 20+ characters", ok: p.description.trim().length >= 20 },
+    { label: "An active variant", ok: variants.some((v) => v.active) },
+    { label: "At least one photo", ok: images.length > 0 },
+    { label: "Supplier account approved", ok: org.status === "approved" },
+  ];
+  const missing = checks.filter((c) => !c.ok).map((c) => c.label.toLowerCase());
   return (
     <>
       <PageHead kicker="Products" title={p.name} lead={<>Status: <Status value={p.status} />{p.submittedAt && p.status === "pending_review" ? <> · submitted {fmtDateTime(p.submittedAt)}</> : null}</>}
         actions={<Link className="p-btn p-btn--line" href="/supplier/products">All products</Link>} />
       {created && <p className="s-ok" role="status" style={{ marginBottom: "1rem" }}>Draft created. Now add photos, then submit it for review.</p>}
+      {canSubmit && (
+        <div className="s-note" style={{ marginBottom: "1rem" }}>
+          <span><b>Not sent to Smarttime yet.</b> {missing.length ? <>Before you can submit: {missing.join(", ")}.</> : <>Ready: press <b>Submit for review</b> so Smarttime can approve it.</>}</span>
+        </div>
+      )}
       {p.status === "rejected" && p.reviewNote && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--bad-bg)", color: "var(--bad)" }}><span><b>Changes needed:</b> {p.reviewNote}</span></div>}
       {p.status === "approved" && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--good-bg)", color: "var(--good)" }}><span>Approved. Price changes (your price, suggested retail, lowest allowed) apply straight away; changes to the name, description, category, origin, warranty, returns, dispatch time, variants or photos go back to review.</span></div>}
       <div className="p-grid">
@@ -78,8 +92,10 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
             {canSubmit ? (
               <ActionForm action={submitProductAction} success="Submitted for review.">
                 <input type="hidden" name="productId" value={p.id} />
-                <p style={{ fontSize: ".9rem" }}>Needs: a category, a description of 20+ characters, an active variant and a photo. Your account must be approved.</p>
-                <button className="p-btn" type="submit">Submit for review</button>
+                <ul className="p-checks" style={{ listStyle: "none", padding: 0, margin: "0 0 .8rem", fontSize: ".9rem", display: "grid", gap: ".3rem" }}>
+                  {checks.map((c) => <li key={c.label} style={{ color: c.ok ? "var(--good)" : "var(--bad)" }}>{c.ok ? "✓" : "✗"} {c.label}</li>)}
+                </ul>
+                <button className="p-btn" type="submit" disabled={missing.length > 0}>Submit for review</button>
               </ActionForm>
             ) : <p style={{ fontSize: ".9rem" }}>{p.status === "pending_review" ? "Waiting for Smarttime's review." : p.status === "approved" ? "Approved and available to sellers in the next phase." : "Archived."}</p>}
           </section>
