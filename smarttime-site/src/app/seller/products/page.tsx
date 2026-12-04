@@ -97,6 +97,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     </div>
                     <div className="lp-card__row">
                       <dl className="lp-card__facts">
+                        {p.originalCents !== null && <div className="lp-card__was"><dt>Original Price:</dt><dd><s>{money(p.originalCents)}</s></dd></div>}
                         <div><dt>Selling Price:</dt><dd>{money(p.recommendedFromCents)}</dd></div>
                         <div><dt>Stock:</dt><dd>{p.totalStock}</dd></div>
                         <div><dt>Warranty:</dt><dd>{p.warranty ?? ""}</dd></div>

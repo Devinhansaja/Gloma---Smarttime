@@ -83,7 +83,7 @@ async function main() {
         status: "approved", submittedAt: now, reviewedBy: adminId, reviewedAt: now, createdBy: supplierId,
       }).returning({ id: products.id });
       const [v] = await tx.insert(productVariants).values({
-        productId: p.id, organizationId: org.id, sku: `TS-${s.slug.toUpperCase()}`, costCents: s.smart * 100 - TEST_MARGIN, smartCents: s.smart * 100, recommendedCents: s.price * 100,
+        productId: p.id, organizationId: org.id, sku: `TS-${s.slug.toUpperCase()}`, costCents: s.smart * 100 - TEST_MARGIN, smartCents: s.smart * 100, recommendedCents: s.price * 100, originalCents: s.was ? s.was * 100 : null,
       }).returning({ id: productVariants.id });
       await tx.insert(productImages).values({ productId: p.id, storageKey: key, contentType: photo.contentType, width: photo.width, height: photo.height, bytes: photo.data.length, tint: s.tint, alt: s.name });
       if (s.stock > 0) await applyMovement(tx, { variantId: v.id, warehouseId: main.id, delta: s.stock, reason: "opening", note: "Test data", actorUserId: supplierId });

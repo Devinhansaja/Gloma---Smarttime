@@ -189,7 +189,7 @@ export async function submitProduct(db: Db, actor: Actor, productId: string, ctx
   await audit(db, ctx, "product.submitted", { actor: actor.userId, targetType: "product", targetId: productId });
 }
 
-export type VariantPriceInput = { variantId: string; smartCents: number | null; retailCents?: number | null };
+export type VariantPriceInput = { variantId: string; smartCents: number | null; retailCents?: number | null; originalCents?: number | null };
 
 /** Checks admin prices against the active variants: each needs a company price at or above the supplier price. */
 async function checkPrices(db: Db | Tx, productId: string, prices: VariantPriceInput[]) {
@@ -203,7 +203,10 @@ async function checkPrices(db: Db | Tx, productId: string, prices: VariantPriceI
     if (x.smartCents < v.costCents) throw new BusinessError(`The company price for ${name} is below the supplier's price (${(v.costCents / 100).toLocaleString("en-LK")}).`, "below_cost", "prices");
     if (x.retailCents != null && x.retailCents < x.smartCents) throw new BusinessError(`The retail price for ${name} is below its company price.`, "invalid", "prices");
     if (x.retailCents != null && v.minPriceCents != null && x.retailCents < v.minPriceCents) throw new BusinessError(`The retail price for ${name} is below the supplier's lowest allowed price.`, "invalid", "prices");
-    return { v, smartCents: x.smartCents, retailCents: x.retailCents === undefined ? v.recommendedCents : x.retailCents };
+    const retailCents = x.retailCents === undefined ? v.recommendedCents : x.retailCents;
+    const originalCents = x.originalCents === undefined ? v.originalCents : x.originalCents;
+    if (originalCents != null && (retailCents == null || originalCents <= retailCents)) throw new BusinessError(`The original price for ${name} must be above its retail price (it is shown struck through).`, "invalid", "prices");
+    return { v, smartCents: x.smartCents, retailCents, originalCents };
   });
 }
 
@@ -221,8 +224,8 @@ export async function reviewProduct(db: Db, actor: Actor, productId: string, dec
     const [row] = await tx.update(products).set({ status: decision === "approve" ? "approved" : "rejected", reviewNote: reason, reviewedBy: actor.userId, reviewedAt: now, updatedAt: now })
       .where(and(eq(products.id, productId), eq(products.status, "pending_review"))).returning({ id: products.id });
     if (!row) throw new BusinessError("This product is no longer waiting for review. Reload the page.", "state");
-    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
-    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents }));
+    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, originalCents: x.originalCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
+    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents, originalCents: x.originalCents }));
   });
   await audit(db, ctx, `product.${decision === "approve" ? "approved" : "rejected"}`, { actor: actor.userId, targetType: "product", targetId: productId, metadata: { note: reason, ...(set.length ? { prices: set } : {}) } });
 }
@@ -235,8 +238,8 @@ export async function setProductPrices(db: Db, actor: Actor, productId: string, 
     const [p] = await tx.select({ status: products.status }).from(products).where(eq(products.id, productId)).for("update");
     if (p?.status !== "approved") throw new BusinessError("Prices are set when the product is approved.", "state");
     const priced = await checkPrices(tx, productId, prices);
-    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
-    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents }));
+    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, originalCents: x.originalCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
+    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents, originalCents: x.originalCents }));
   });
   await audit(db, ctx, "product.prices_set", { actor: actor.userId, targetType: "product", targetId: productId, metadata: { prices: set } });
 }

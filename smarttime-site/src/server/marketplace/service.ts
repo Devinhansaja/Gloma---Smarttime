@@ -20,7 +20,7 @@ import { checkSellingPrice, lowestSellingPrice } from "../pricing/engine";
 
 export type SellableVariant = {
   id: string; sku: string; optionLabel: string; costCents: number; recommendedCents: number | null; minPriceCents: number | null;
-  stock: number; smartCents: number | null;
+  stock: number; smartCents: number | null; originalCents: number | null;
 };
 export type Sellable = {
   id: string; slug: string; name: string; description: string; brand: string | null; origin: "imported" | "local" | "branded" | null;
@@ -74,7 +74,7 @@ export async function loadSellable(db: Db, f: { productIds?: string[]; slug?: st
   return rows.flatMap(({ p, supplierName, categorySlug, categoryName }) => {
     const variants = vs.filter((v) => v.productId === p.id).map((v) => ({
       id: v.id, sku: v.sku, optionLabel: v.optionLabel, costCents: v.costCents, recommendedCents: v.recommendedCents, minPriceCents: v.minPriceCents,
-      stock: stockOf.get(v.id) ?? 0, smartCents: v.smartCents,
+      stock: stockOf.get(v.id) ?? 0, smartCents: v.smartCents, originalCents: v.originalCents,
     }));
     if (!variants.length) return [];
     return [{
@@ -107,6 +107,7 @@ export type DiscoverSort = "new" | "profit" | "price" | "stock";
 export type DiscoverItem = Sellable & {
   smartFromCents: number | null; // lowest Smart Price of its variants
   recommendedFromCents: number | null;
+  originalCents: number | null; // "was" price of that variant, if Smarttime set one
   profitCents: number | null; // suggested retail − Smart Price, lowest variant (estimate)
   totalStock: number;
   inShop: boolean;
@@ -122,10 +123,12 @@ export async function discover(db: Db, actor: Actor, shopId: string, f: { search
     const priced = p.variants.filter((v) => v.smartCents !== null);
     const cheapest = priced.reduce<SellableVariant | null>((a, v) => (!a || v.smartCents! < a.smartCents! ? v : a), null);
     const rrp = p.variants.map((v) => v.recommendedCents).filter((x): x is number => x !== null);
+    const lowRetail = p.variants.find((v) => v.recommendedCents !== null && v.recommendedCents === Math.min(...rrp));
     return {
       ...p,
       smartFromCents: cheapest?.smartCents ?? null,
       recommendedFromCents: rrp.length ? Math.min(...rrp) : null,
+      originalCents: lowRetail?.originalCents ?? null, // struck-through "was" price beside the lowest retail price
       profitCents: cheapest && cheapest.recommendedCents !== null ? cheapest.recommendedCents - cheapest.smartCents! : null,
       totalStock: p.variants.reduce((s, v) => s + v.stock, 0),
       inShop: inShop.has(p.id),

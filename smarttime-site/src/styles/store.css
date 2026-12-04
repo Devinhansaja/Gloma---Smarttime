@@ -778,6 +778,8 @@
 .lp-card__facts { margin: 0; display: grid; gap: .15rem; font-size: .98rem; }
 .lp-card__facts div { display: flex; gap: .3rem; }
 .lp-card__facts dt, .lp-card__facts dd { margin: 0; font-weight: 400; color: #333; }
+.lp-card__facts .lp-card__was dd { color: #d0312d; }
+.lp-card__facts .lp-card__was s { text-decoration-thickness: 1.5px; }
 .lp-cartbtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #12a3e0; color: #fff; display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .15s; }
 .lp-cartbtn:hover { background: #0b8cc4; transform: scale(1.05); }
 .lp-cartbtn:focus-visible { outline: 3px solid #0a5fb4; outline-offset: 2px; }

@@ -147,7 +147,7 @@ export async function archiveProductAction(fd: FormData) {
   if (!r.error) redirect("/supplier/products?archived=1");
 }
 
-/** Prices typed per variant on the admin review page: smart_<variantId> (required) and retail_<variantId> (optional). */
+/** Prices typed per variant on the admin review page: smart_<variantId> (required), retail_<variantId> and original_<variantId> (optional). */
 function pricesFrom(fd: FormData): svc.VariantPriceInput[] {
   const out: svc.VariantPriceInput[] = [];
   for (const [k, raw] of fd.entries()) {
@@ -159,7 +159,10 @@ function pricesFrom(fd: FormData): svc.VariantPriceInput[] {
     if (smart && smartCents === null) throw new BusinessError("Enter prices in rupees, e.g. 4,300.", "invalid", "prices");
     const retailCents = retail ? parseLkr(retail) : null;
     if (retail && retailCents === null) throw new BusinessError("Enter prices in rupees, e.g. 5,450.", "invalid", "prices");
-    out.push({ variantId: m[1], smartCents, retailCents });
+    const original = String(fd.get(`original_${m[1]}`) ?? "").trim();
+    const originalCents = original ? parseLkr(original) : null;
+    if (original && originalCents === null) throw new BusinessError("Enter prices in rupees, e.g. 6,500.", "invalid", "prices");
+    out.push({ variantId: m[1], smartCents, retailCents, originalCents });
   }
   return out;
 }

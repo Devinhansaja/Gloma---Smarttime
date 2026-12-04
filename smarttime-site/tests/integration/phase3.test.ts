@@ -109,6 +109,19 @@ describe("company prices set when approving", () => {
     expect(await db.select().from(auditLogs).where(and(eq(auditLogs.action, "product.prices_set"), eq(auditLogs.targetId, mug)))).toHaveLength(1);
   });
 
+  it("an optional original (struck-through) price must be above the retail price", async () => {
+    const [m] = await market.loadSellable(db, { productIds: [mug] });
+    const v = m.variants[0];
+    const set = (retailCents: number | null, originalCents: number | null) =>
+      catalog.setProductPrices(db, adminA, mug, [{ variantId: v.id, smartCents: v.smartCents, retailCents, originalCents }], ctx);
+    await expect(set(null, LKR(900))).rejects.toMatchObject({ code: "invalid" }); // nothing to strike through against
+    await expect(set(LKR(900), LKR(900))).rejects.toMatchObject({ code: "invalid" });
+    await set(LKR(900), LKR(1200));
+    expect((await market.loadSellable(db, { productIds: [mug] }))[0].variants[0].originalCents).toBe(LKR(1200));
+    await set(v.recommendedCents, null);
+    expect((await market.loadSellable(db, { productIds: [mug] }))[0].variants[0].originalCents).toBeNull();
+  });
+
   it("a supplier raising their price above the company price sends the product back to review; a lower price doesn't", async () => {
     const edit = async (cost: number) => {
       const p = (await catalog.getProduct(db, owner, mug))!;

@@ -78,6 +78,13 @@
       "when": 1796376289412,
       "tag": "0010_company_price",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796378970856,
+      "tag": "0011_original_price",
+      "breakpoints": true
     }
   ]
 }
