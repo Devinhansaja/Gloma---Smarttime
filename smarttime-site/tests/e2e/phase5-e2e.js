@@ -132,9 +132,12 @@ async function signIn(page, email, password) {
     });
 
     await step("Handing over takes the parcel to Sent; the customer sees the waybill", async () => {
-      await sup.locator("article.o-parcel", { hasText: ref }).getByRole("button", { name: "Ready for dispatch" }).click();
+      const parcel = () => sup.locator("article.o-parcel", { hasText: ref });
+      await parcel().getByRole("button", { name: "Ready for dispatch" }).click();
+      await parcel().waitFor({ state: "detached", timeout: 15000 }); // the action finished and the parcel left this tab
       await sup.goto(`${BASE}/supplier/orders?tab=ready`);
-      await sup.locator("article.o-parcel", { hasText: ref }).getByRole("button", { name: "Handed to the courier" }).click();
+      await parcel().getByRole("button", { name: "Handed to the courier" }).click();
+      await parcel().waitFor({ state: "detached", timeout: 15000 });
       await sup.goto(`${BASE}/supplier/orders?tab=dispatched`);
       await sup.locator("article.o-parcel", { hasText: ref }).getByText("Dispatched").first().waitFor();
       await shopper.goto(customerUrl);

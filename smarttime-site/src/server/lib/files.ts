@@ -1,12 +1,19 @@
 /**
  * File storage and upload checks.
- * Storage: local disk under STORAGE_DIR (default .data/uploads). An S3-compatible adapter is needed for
- * production hosting and waits for credentials; it only has to implement the same three functions.
+ * Storage drivers (STORAGE_DRIVER):
+ * - `disk` (default): local disk under STORAGE_DIR (default .data/uploads). For development and hosts with a lasting disk.
+ * - `database`: the `stored_files` table. For hosts whose disk is temporary (Vercel). Files stay private; the /media
+ *   routes serve them after their access checks. Fine for a catalogue's photos; an S3-compatible driver can replace it
+ *   later (it only has to implement put / get / remove).
+ * Both refuse to overwrite a key.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import sharp, { type Metadata } from "sharp";
+import type { Db } from "../db/open";
+import { storedFiles } from "../db/schema/files";
 
 const ROOT = () => path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.STORAGE_DIR ?? ".data/uploads");
 const SAFE_KEY = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*\.[a-z0-9]+$/;
@@ -16,18 +23,53 @@ function resolveKey(key: string) {
   return path.join(/*turbopackIgnore: true*/ ROOT(), ...key.split("/"));
 }
 
-export const storage = {
-  async put(key: string, data: Buffer) {
+type Driver = { put(key: string, data: Buffer): Promise<void>; get(key: string): Promise<Buffer | null>; remove(key: string): Promise<void> };
+
+const disk: Driver = {
+  async put(key, data) {
     const file = resolveKey(key);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, data, { flag: "wx" }); // never overwrite
   },
-  async get(key: string): Promise<Buffer | null> {
+  async get(key) {
     try { return await fs.readFile(resolveKey(key)); } catch { return null; }
   },
-  async remove(key: string) {
+  async remove(key) {
     await fs.rm(resolveKey(key), { force: true });
   },
+};
+
+// The app's database is opened lazily (scripts pass theirs with useDatabaseStorage, since the app client is server-only).
+let storageDb: (() => Promise<Db>) | null = null;
+/** Scripts: store files in this database (sets the database driver). */
+export function useDatabaseStorage(db: Db) { storageDb = () => Promise.resolve(db); process.env.STORAGE_DRIVER = "database"; }
+async function sdb(): Promise<Db> {
+  if (!storageDb) { const m = await import("../db/client"); storageDb = m.getDb; }
+  return storageDb();
+}
+
+const database: Driver = {
+  async put(key, data) {
+    if (!SAFE_KEY.test(key)) throw new Error("Invalid storage key");
+    await (await sdb()).insert(storedFiles).values({ key, content: data, bytes: data.length }); // a repeated key fails
+  },
+  async get(key) {
+    if (!SAFE_KEY.test(key)) return null;
+    const [f] = await (await sdb()).select({ content: storedFiles.content }).from(storedFiles).where(eq(storedFiles.key, key));
+    return f?.content ?? null;
+  },
+  async remove(key) {
+    if (!SAFE_KEY.test(key)) return;
+    await (await sdb()).delete(storedFiles).where(eq(storedFiles.key, key));
+  },
+};
+
+const driver = (): Driver => (process.env.STORAGE_DRIVER === "database" ? database : disk);
+
+export const storage: Driver = {
+  put: (key, data) => driver().put(key, data),
+  get: (key) => driver().get(key),
+  remove: (key) => driver().remove(key),
 };
 
 export const newKey = (folder: "products" | "documents" | "shops", ext: string) => `${folder}/${randomUUID()}.${ext}`;
