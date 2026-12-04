@@ -11,7 +11,8 @@ const KIND: Record<string, string> = { business_registration: "Business registra
 export default async function Verification() {
   const { actor, org, db } = await supplierContext();
   const data = (await getSupplier(db, actor, org.id))!;
-  const editable = ["pending_verification", "rejected"].includes(org.status);
+  const editable = ["pending_verification", "rejected", "approved"].includes(org.status);
+  const canSubmit = ["pending_verification", "rejected"].includes(org.status);
   const canManage = actor.grants.some((g) => g.organizationId === org.id && g.role === "supplier_owner");
   return (
     <>
@@ -71,7 +72,7 @@ export default async function Verification() {
             <dt>Address</dt><dd>{org.address ?? "—"}</dd>
             <dt>Contact</dt><dd>{org.contactEmail}<br />{org.contactPhone}</dd>
           </dl>
-          {editable && canManage && (
+          {canSubmit && canManage && (
             <div style={{ marginTop: "1.2rem" }}>
               <ActionForm action={submitApplicationAction} success="Submitted. We will email you when it has been reviewed.">
                 <input type="hidden" name="organizationId" value={org.id} />
@@ -80,6 +81,7 @@ export default async function Verification() {
             </div>
           )}
           {org.status === "under_review" && <p style={{ marginTop: "1rem", fontSize: ".9rem" }}>Your application is with Smarttime. You can already prepare product drafts.</p>}
+          {org.status === "approved" && <p style={{ marginTop: "1rem", fontSize: ".9rem" }}>Approved by Smarttime. Keep your documents up to date here.</p>}
         </aside>
       </div>
     </>

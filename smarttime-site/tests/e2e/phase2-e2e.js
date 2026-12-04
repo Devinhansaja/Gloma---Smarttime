@@ -1,5 +1,5 @@
 /**
- * End-to-end test of Phase 2 in a real browser: supplier sign-up → documents → admin approval →
+ * End-to-end test of Phase 2 in a real browser: supplier sign-up → waits for admin approval → documents →
  * product with photo → product review → warehouse and stock → CSV import → tenant isolation → admin screens.
  *   npm run test:e2e   (runs after the Phase 1 test)
  * Own Next.js dev server on port 3200 with a fresh PGlite database (.data/e2e-db) and upload folder (.data/e2e-uploads).
@@ -81,31 +81,46 @@ async function signIn(page, email, password) {
       await sup.waitForURL(/verify-email\?sent=1/, { timeout: 20000 });
     });
 
-    await step("Email confirmed; supplier lands in the portal, not submitted yet", async () => {
+    await step("Email confirmed; sign-in waits until Smarttime approves the supplier", async () => {
       await sup.goto(`${BASE}/dev/outbox`);
       const href = await sup.locator("article", { hasText: `to ${email}` }).first().locator("a").first().getAttribute("href");
       await sup.goto(href.replace(/^https?:\/\/[^/]+/, BASE));
       await sup.getByRole("button", { name: /confirm my email/i }).click();
       await sup.waitForURL(/verified=1/);
       await signIn(sup, email, "supplier pass 1");
-      await sup.waitForURL(`${BASE}/supplier`, { timeout: 20000 });
-      await sup.getByRole("heading", { name: "E2E Traders" }).waitFor();
-      await sup.getByText("Not submitted").first().waitFor();
+      await sup.getByText(/waiting for Smarttime to approve it/).first().waitFor({ timeout: 20000 });
+      expect(new URL(sup.url()).pathname === "/signin", `still on sign-in, got ${sup.url()}`);
     });
 
-    await step("Documents: wrong file type refused, PDF accepted, application submitted", async () => {
+    await step("Admin sets up two-step and approves the new supplier", async () => {
+      await signIn(adm, "admin@dev.smarttime.test", "Dev-admin-2026!");
+      await adm.waitForURL(/\/signin\/mfa/, { timeout: 20000 });
+      mfaSecret = (await adm.locator(".s-secret").innerText()).trim();
+      await adm.fill("#mfa-code", totp(mfaSecret));
+      await adm.getByRole("button", { name: /turn on/i }).click();
+      await adm.waitForURL(`${BASE}/admin`, { timeout: 20000 });
+      await adm.goto(`${BASE}/admin/suppliers?status=pending_verification`);
+      await adm.getByRole("link", { name: "E2E Traders" }).click();
+      await adm.getByRole("button", { name: /approve supplier/i }).click();
+      await adm.locator(".p-pill", { hasText: "approved" }).first().waitFor({ timeout: 15000 });
+      await adm.getByRole("button", { name: /suspend/i }).waitFor(); // next possible decision
+    });
+
+    await step("Approved supplier signs in; documents: wrong file type refused, PDF accepted", async () => {
+      await signIn(sup, email, "supplier pass 1");
+      await sup.waitForURL(`${BASE}/supplier`, { timeout: 20000 });
+      await sup.getByRole("heading", { name: "E2E Traders" }).waitFor();
       await sup.goto(`${BASE}/supplier/verification`);
+      await sup.getByText("Approved by Smarttime.").waitFor();
       await sup.setInputFiles("#doc-file", { name: "fake.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html>not a pdf</html>") });
       await sup.getByRole("button", { name: /^upload$/i }).click();
       await sup.getByText("Upload a PDF, JPG or PNG file.").waitFor({ timeout: 15000 });
       await sup.setInputFiles("#doc-file", { name: "br-certificate.pdf", mimeType: "application/pdf", buffer: pdf });
       await sup.getByRole("button", { name: /^upload$/i }).click();
       await sup.getByRole("link", { name: "br-certificate.pdf" }).waitFor({ timeout: 15000 });
-      await sup.getByRole("button", { name: /submit for review/i }).click();
-      await sup.getByText("Your application is with Smarttime").waitFor({ timeout: 15000 });
     });
 
-    await step("Supplier creates a draft with a variant and a photo; submission blocked until approved", async () => {
+    await step("Supplier creates a draft with a variant and a photo; ready to submit", async () => {
       await sup.goto(`${BASE}/supplier/products/new`);
       await sup.fill("#pe-name", "E2E Steel Bottle");
       await sup.selectOption("#pe-cat", { label: "Kitchen appliances" });
@@ -124,27 +139,7 @@ async function signIn(page, email, password) {
       await first.scrollIntoViewIfNeeded();
       const imgOk = await first.evaluate((i) => (i.complete ? Promise.resolve() : new Promise((r, j) => { i.onload = r; i.onerror = j; })).then(() => i.naturalWidth === 900));
       expect(imgOk, "photo should be served at 900px");
-      // The page says why it cannot be sent yet, and the button stays off until it can.
-      await sup.getByText("Before you can submit: supplier account approved.").waitFor({ timeout: 15000 });
-      expect(await sup.getByRole("button", { name: /submit for review/i }).isDisabled(), "submit is disabled until the supplier is approved");
       expect(await sup.getByText("Rs 1,450.50").first().isVisible(), "price history shows Rs 1,450.50");
-    });
-
-    await step("Admin sets up two-step and approves the supplier", async () => {
-      await signIn(adm, "admin@dev.smarttime.test", "Dev-admin-2026!");
-      await adm.waitForURL(/\/signin\/mfa/, { timeout: 20000 });
-      mfaSecret = (await adm.locator(".s-secret").innerText()).trim();
-      await adm.fill("#mfa-code", totp(mfaSecret));
-      await adm.getByRole("button", { name: /turn on/i }).click();
-      await adm.waitForURL(`${BASE}/admin`, { timeout: 20000 });
-      await adm.getByRole("link", { name: /suppliers to review/i }).click();
-      await adm.getByRole("link", { name: "E2E Traders" }).click();
-      await adm.getByRole("link", { name: "br-certificate.pdf" }).waitFor();
-      await adm.getByRole("button", { name: /ask for changes/i }).click();
-      await adm.getByText("Give a reason").first().waitFor({ timeout: 15000 });
-      await adm.getByRole("button", { name: /approve supplier/i }).click();
-      await adm.locator(".p-pill", { hasText: "approved" }).first().waitFor({ timeout: 15000 });
-      await adm.getByRole("button", { name: /suspend/i }).waitFor(); // next possible decision
     });
 
     await step("Supplier submits the product; admin approves it", async () => {

@@ -26,6 +26,7 @@ export const users = pgTable("users", {
   mfaSecretEnc: text("mfa_secret_enc"), // AES-256-GCM encrypted TOTP secret
   mfaEnabledAt: ts("mfa_enabled_at"),
   lastLoginAt: ts("last_login_at"),
+  mustChangePassword: boolean("must_change_password").notNull().default(false), // set when Smarttime issues a temporary password
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [

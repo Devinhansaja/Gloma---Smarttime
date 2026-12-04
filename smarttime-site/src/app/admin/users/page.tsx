@@ -3,7 +3,9 @@ import { actorOf } from "@/server/auth/guard";
 import { getDb } from "@/server/db/client";
 import { hasPermission } from "@/server/auth/rbac";
 import { listUsers } from "@/server/admin/service";
-import { resetMfaAction, userStatusAction } from "@/server/admin/actions";
+import Link from "next/link";
+import { resetMfaAction, temporaryPasswordAction, userStatusAction } from "@/server/admin/actions";
+import SecretResult from "@/components/admin/SecretResult";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { Empty, fmtDate, fmtDateTime, PageHead, Status } from "@/components/admin/ui";
 
@@ -17,7 +19,8 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
   const input = { minHeight: 32, borderRadius: 10, border: "1.5px solid var(--rule-strong)", padding: "0 .6rem", fontSize: ".82rem" } as const;
   return (
     <>
-      <PageHead kicker="Admin" title="Users" lead="Every account on the platform. Changes are recorded in the audit log." />
+      <PageHead kicker="Admin" title="Users" lead="Every account on the platform with its sign-in email. Passwords are never stored readable: for a reseller or supplier who can't sign in, issue a temporary password and send it to them. Changes are recorded in the audit log."
+        actions={manage ? <><Link className="p-btn" href="/admin/users/new">New reseller</Link><Link className="p-btn p-btn--line" href="/admin/users/new?kind=supplier">New supplier</Link></> : undefined} />
       <form className="p-search" role="search"><input name="q" defaultValue={q} placeholder="Search name or email" aria-label="Search users" /><button className="p-btn p-btn--line" type="submit">Search</button></form>
       {rows.length === 0 ? <Empty>No users found.</Empty> : (
         <div className="p-scroll"><table className="p-table">
@@ -41,6 +44,12 @@ export default async function Users({ searchParams }: { searchParams: Promise<{ 
                     <ActionForm action={userStatusAction} success="Reactivated." className="p-inline">
                       <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="status" value="active" />
                       <button className="p-btn p-btn--sm" type="submit">Reactivate</button>
+                    </ActionForm>
+                  )}
+                  {!u.roles.some((r) => ["super_admin", "platform_admin", "finance_officer", "support_officer"].includes(r)) && (
+                    <ActionForm action={temporaryPasswordAction} className="p-inline" confirmText={`Give ${u.email} a new temporary password? Their current password stops working and they are signed out.`}>
+                      <input type="hidden" name="userId" value={u.id} /><button className="p-btn p-btn--line p-btn--sm" type="submit">Temporary password</button>
+                      <SecretResult />
                     </ActionForm>
                   )}
                   {u.mfa && (

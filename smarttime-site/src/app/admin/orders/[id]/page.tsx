@@ -14,6 +14,8 @@ import Events from "@/components/orders/Events";
 import ShipmentPanel, { ShipmentSummary, TrackingHistory } from "@/components/orders/Shipment";
 import { activeProviders } from "@/server/logistics/service";
 import { sandboxCourierEnabled } from "@/server/env";
+import { smarttimeStock } from "@/server/warehouse/service";
+import type { ParcelChoice } from "@/components/orders/OrderActions";
 
 export const metadata = { title: "Order" };
 
@@ -28,6 +30,16 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   const { order: o, financials: f } = d;
   const status = o.status as OrderStatus;
   const seller = o.shopId !== null;
+  // For approval: can Smarttime's warehouse ship each parcel? Only if it has every item of it free.
+  const wh = await smarttimeStock(db, d.items.map((i) => i.variantId));
+  const approval: ParcelChoice[] = d.groups.map(({ g, supplier }) => {
+    const its = d.items.filter((i) => i.groupId === g.id);
+    const short = its.filter((i) => { const s = wh.get(i.variantId); return !s || s.onHand - s.reserved < i.qty; });
+    return {
+      id: g.id, number: g.number, supplier, items: its.map((i) => `${i.qty} × ${i.productName}`).join(", "), warehouseOk: short.length === 0,
+      warehouseNote: short.length === 0 ? "Smarttime has all of it in stock." : `Not enough in the Smarttime warehouse: ${short.map((i) => { const s = wh.get(i.variantId); return `${i.productName} (${s ? s.onHand - s.reserved : 0} free, ${i.qty} needed)`; }).join(", ")}.`,
+    };
+  });
   return (
     <>
       <p style={{ marginBottom: ".8rem" }}><Link href="/admin/orders">← Orders</Link></p>
@@ -55,7 +67,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               return (
               <div key={g.id} style={{ display: "grid", gap: ".7rem", paddingBottom: ".8rem", borderBottom: "1px solid var(--rule)" }}>
               <div className="o-line">
-                <span>Parcel {g.number}: {supplier}<span className="o-sub">Collect {formatLkr(g.codAmountCents)}{g.dueBy ? ` · dispatch by ${fmtDateTime(g.dueBy)}` : ""}{d.reservations.some((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id) ? ` · from ${[...new Set(d.reservations.filter((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id).map((r) => r.warehouse))].join(", ")}` : ""}</span></span>
+                <span>Parcel {g.number}: {g.source === "smarttime" ? <>Smarttime warehouse <span className="o-sub">({supplier}&apos;s product)</span></> : supplier}<span className="o-sub">Collect {formatLkr(g.codAmountCents)}{g.dueBy ? ` · dispatch by ${fmtDateTime(g.dueBy)}` : ""}{g.source === "smarttime" && g.status !== "pending" ? <> · <Link href={`/admin/warehouse/${g.id}`}>pack it</Link></> : ""}{d.reservations.some((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id) ? ` · from ${[...new Set(d.reservations.filter((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id).map((r) => r.warehouse))].join(", ")}` : ""}</span></span>
                 <GroupPill status={g.status} />
               </div>
               {support ? (
@@ -81,7 +93,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
         <div style={{ display: "grid", gap: "1.2rem", alignSelf: "start" }}>
           {support && (
             <section className="o-card" aria-labelledby="a-h"><h2 id="a-h">Actions</h2>
-              <OrderActions orderId={o.id} status={status} groups={d.groups.map((g) => g.g.status as GroupStatus)} btn="p-btn p-btn--sm" />
+              <OrderActions orderId={o.id} status={status} groups={d.groups.map((g) => g.g.status as GroupStatus)} btn="p-btn p-btn--sm" approval={approval} />
             </section>
           )}
           <section className="o-card" aria-labelledby="m-h">

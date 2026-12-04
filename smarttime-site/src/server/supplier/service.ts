@@ -10,6 +10,7 @@ import { audit, issueToken, normalizeEmail, normalizePhone, queueEmail, rateLimi
 import { hashPassword } from "../lib/crypto";
 import { BusinessError, need, needOrg, type Actor } from "../auth/actor";
 import { hasPermission } from "../auth/rbac";
+import { activateUsers } from "../admin/accounts";
 
 export type SupplierSignup = {
   fullName: string; email: string; phone: string; password: string;
@@ -48,12 +49,13 @@ export async function registerSupplier(db: Db, input: SupplierSignup, ctx: Ctx, 
   return out;
 }
 
-const EDITABLE: readonly string[] = ["pending_verification", "rejected"];
+/** Documents can be added or removed except while Smarttime is reviewing them (approved suppliers keep theirs up to date). */
+const EDITABLE: readonly string[] = ["pending_verification", "rejected", "approved"];
 
 export async function addDocument(db: Db, actor: Actor, organizationId: string, doc: { kind: "business_registration" | "owner_nic" | "bank_proof" | "other"; storageKey: string; fileName: string; contentType: string; bytes: number }, ctx: Ctx) {
   needOrg(actor, organizationId, "supplier.profile.manage");
   const [org] = await db.select().from(organizations).where(eq(organizations.id, organizationId));
-  if (!org || !EDITABLE.includes(org.status)) throw new BusinessError("Documents can't be changed while your application is under review or approved.", "locked");
+  if (!org || !EDITABLE.includes(org.status)) throw new BusinessError("Documents can't be changed while Smarttime is reviewing your application.", "locked");
   const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(supplierDocuments).where(eq(supplierDocuments.organizationId, organizationId));
   if (count.n >= 20) throw new BusinessError("You can upload up to 20 documents.", "too_many");
   const [row] = await db.insert(supplierDocuments).values({ organizationId, ...doc, uploadedBy: actor.userId }).returning();
@@ -66,7 +68,7 @@ export async function removeDocument(db: Db, actor: Actor, documentId: string, c
   if (!doc) throw new BusinessError("Document not found.", "not_found");
   needOrg(actor, doc.organizationId, "supplier.profile.manage");
   const [org] = await db.select().from(organizations).where(eq(organizations.id, doc.organizationId));
-  if (!EDITABLE.includes(org.status)) throw new BusinessError("Documents can't be changed while your application is under review or approved.", "locked");
+  if (!EDITABLE.includes(org.status)) throw new BusinessError("Documents can't be changed while Smarttime is reviewing your application.", "locked");
   await db.delete(supplierDocuments).where(eq(supplierDocuments.id, documentId));
   await audit(db, ctx, "supplier.document_removed", { actor: actor.userId, targetType: "organization", targetId: doc.organizationId, metadata: { documentId } });
   return doc; // caller deletes the stored file
@@ -83,7 +85,7 @@ export async function submitForReview(db: Db, actor: Actor, organizationId: stri
 }
 
 const TRANSITIONS = {
-  approve: { from: ["under_review"], to: "approved" },
+  approve: { from: ["pending_verification", "under_review"], to: "approved" }, // Smarttime may approve before documents arrive
   reject: { from: ["under_review"], to: "rejected" },
   suspend: { from: ["approved"], to: "suspended" },
   reinstate: { from: ["suspended"], to: "approved" },
@@ -101,6 +103,10 @@ export async function reviewSupplier(db: Db, actor: Actor, organizationId: strin
     .where(and(eq(organizations.id, organizationId), inArray(organizations.status, [...t.from]))).returning();
   if (!row) throw new BusinessError("This supplier is not in a state where that decision applies. Reload the page.", "state");
   await audit(db, ctx, `supplier.${decision}`, { actor: actor.userId, targetType: "organization", targetId: organizationId, metadata: { reason: note } });
+  if (decision === "approve") {
+    const members = await db.select({ userId: userRoles.userId }).from(userRoles).where(eq(userRoles.organizationId, organizationId));
+    await activateUsers(db, members.map((m) => m.userId), now); // they can sign in now
+  }
   if (row.contactEmail) {
     const msg = { approve: "Your supplier account is approved. You can now submit products for review.", reject: `Your supplier application needs changes:\n${note}\n\nUpdate your documents and submit again.`, suspend: `Your supplier account is suspended:\n${note}`, reinstate: "Your supplier account is active again." }[decision];
     await queueEmail(db, { to: row.contactEmail, template: `supplier_${decision}`, subject: `Smarttime supplier account: ${row.name}`, body: msg });

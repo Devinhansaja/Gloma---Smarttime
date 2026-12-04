@@ -47,14 +47,14 @@ describe("supplier verification", () => {
     expect(o.status).toBe("pending_verification");
     expect(ownerA.grants).toEqual([{ role: "supplier_owner", organizationId: orgA, shopId: null }]);
     const login = await signIn(db, "a@p2.test", "supplier pass 1", ctx);
-    expect(login.ok || login.code).toBe("unverified");
+    expect(login.ok || login.code).toBe("pending_approval"); // until Smarttime approves the business
   });
 
   it("needs the registration certificate before submitting", async () => {
     await expect(supplier.submitForReview(db, ownerA, orgA, ctx)).rejects.toThrow(/business registration/);
     await supplier.addDocument(db, ownerA, orgA, doc, ctx);
     await supplier.submitForReview(db, ownerA, orgA, ctx);
-    await expect(supplier.addDocument(db, ownerA, orgA, doc, ctx)).rejects.toThrow(/under review/);
+    await expect(supplier.addDocument(db, ownerA, orgA, doc, ctx)).rejects.toThrow(/reviewing your application/);
   });
 
   it("keeps suppliers out of each other's organisation", async () => {

@@ -10,7 +10,7 @@ import { OrderPill } from "@/components/orders/Pills";
 
 export const metadata = { title: "Orders" };
 const TABS: { key: OrderTab; label: string }[] = [
-  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
+  { key: "confirm", label: "To approve" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
   { key: "problems", label: "Delivery problems" }, { key: "delivered", label: "Delivered" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
 ];
 
@@ -23,7 +23,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
   const href = (t: OrderTab) => `/admin/orders?tab=${t}${channel ? `&channel=${channel}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   return (
     <>
-      <PageHead kicker="Admin" title="Orders" lead="Every order on the platform. Smarttime catalogue orders are confirmed here; reseller orders are confirmed by the reseller." />
+      <PageHead kicker="Admin" title="Orders" lead="Every order on the platform. Approve new orders here: choose for each parcel whether Smarttime&apos;s warehouse or the supplier sends it." />
       <Tabs current={tab} items={TABS.map((t) => ({ key: t.key, label: `${t.label} (${counts[t.key]})`, href: href(t.key) }))} />
       <form className="o-filters" role="search" action="/admin/orders">
         <input type="hidden" name="tab" value={tab} />

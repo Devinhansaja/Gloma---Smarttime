@@ -76,7 +76,7 @@ async function signIn(page, email, password) {
     for (const p of [shopper, sel, sup, adm]) p.on("pageerror", (e) => errors.push(e.message));
     let customerUrl = "", ref = "", waybill = "", adminOrderUrl = "";
 
-    await step("A shop order is placed, confirmed, picked and packed", async () => {
+    await step("A shop order is placed, approved by Smarttime, picked and packed", async () => {
       await shopper.goto(`${BASE}/s/test-shop/kettle`);
       await shopper.getByRole("button", { name: "Buy now" }).click({ timeout: 30000 });
       await shopper.waitForURL(`${BASE}/checkout`, { timeout: 20000 });
@@ -90,12 +90,21 @@ async function signIn(page, email, password) {
       await shopper.waitForURL(/\/orders\/[A-Za-z0-9_-]{20,}$/, { timeout: 30000 });
       customerUrl = shopper.url();
       ref = (await shopper.locator("h2.mono").first().innerText()).trim();
+      await signIn(adm, "admin@dev.smarttime.test", "Dev-admin-2026!");
+      await adm.waitForURL(/\/signin\/mfa/, { timeout: 20000 });
+      const secret = (await adm.locator(".s-secret").innerText()).trim();
+      await adm.fill("#mfa-code", totp(secret));
+      await adm.getByRole("button", { name: /turn on/i }).click();
+      await adm.waitForURL((u) => !u.pathname.startsWith("/signin"), { timeout: 20000 });
+      await adm.goto(`${BASE}/admin/orders?tab=confirm`);
+      await adm.getByRole("link", { name: ref }).click();
+      await adm.getByRole("button", { name: "Approve order" }).click();
+      await adm.getByText("Confirmed, stock reserved").first().waitFor({ timeout: 15000 });
       await signIn(sel, "seller@dev.smarttime.test", "Dev-seller-2026!");
       await sel.waitForURL(`${BASE}/seller`, { timeout: 20000 });
-      await sel.goto(`${BASE}/seller/orders?tab=confirm`);
+      await sel.goto(`${BASE}/seller/orders?tab=all`);
       await sel.getByRole("link", { name: ref }).click();
-      await sel.getByRole("button", { name: "Confirm order" }).click();
-      await sel.getByText("Confirmed, stock reserved").first().waitFor({ timeout: 15000 });
+      await sel.waitForURL(/\/seller\/orders\/[0-9a-f-]{36}$/);
       await signIn(sup, "supplier@dev.smarttime.test", "Dev-supplier-2026!");
       await sup.waitForURL(`${BASE}/supplier`, { timeout: 20000 });
       await sup.goto(`${BASE}/supplier/orders`);
@@ -146,12 +155,6 @@ async function signIn(page, email, password) {
     });
 
     await step("Staff simulate the test courier and record a failed attempt; seller and customer see it", async () => {
-      await signIn(adm, "admin@dev.smarttime.test", "Dev-admin-2026!");
-      await adm.waitForURL(/\/signin\/mfa/, { timeout: 20000 });
-      const secret = (await adm.locator(".s-secret").innerText()).trim();
-      await adm.fill("#mfa-code", totp(secret));
-      await adm.getByRole("button", { name: /turn on/i }).click();
-      await adm.waitForURL((u) => !u.pathname.startsWith("/signin"), { timeout: 20000 });
       await adm.goto(`${BASE}/admin/shipments`);
       await adm.getByRole("cell", { name: waybill }).waitFor();
       await adm.getByRole("link", { name: ref }).click();

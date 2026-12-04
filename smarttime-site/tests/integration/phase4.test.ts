@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { testDb } from "../support/db";
 import { approveAt } from "../support/approve";
 import type { Db } from "@/server/db/open";
-import { emailOutbox, inventoryBalances, orderEvents, orderFinancials, orders, productImages, stockMovements, stockReservations, userRoles, users, warehouses } from "@/server/db/schema";
+import { adminAlerts, emailOutbox, inventoryBalances, orderEvents, orderFinancials, orders, productImages, stockMovements, stockReservations, userRoles, users, warehouses } from "@/server/db/schema";
 import { grantsOf, registerSeller, type Ctx } from "@/server/auth/service";
 import { AccessDenied, type Role } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/actor";
@@ -14,6 +14,7 @@ import * as admin from "@/server/admin/service";
 import * as market from "@/server/marketplace/service";
 import * as svc from "@/server/orders/service";
 import * as ship from "@/server/logistics/service";
+import * as wh from "@/server/warehouse/service";
 import type { CustomerInput } from "@/server/orders/validation";
 
 let db: Db, close: () => Promise<void>;
@@ -60,7 +61,9 @@ async function seller(email: string, handle: string, approve = true) {
   if (approve) await admin.reviewShop(db, adminA, r.value.shopId, "approve", null, ctx);
   return { actor: { userId: r.value.userId, grants: await grantsOf(db, r.value.userId) } as Actor, shop: r.value.shopId };
 }
-const balance = async (variantId: string) => (await db.select().from(inventoryBalances).where(eq(inventoryBalances.variantId, variantId)))[0];
+/** Stock in the supplier's own warehouse (not Smarttime's). */
+const balance = async (variantId: string) => (await db.select({ b: inventoryBalances }).from(inventoryBalances).innerJoin(warehouses, eq(warehouses.id, inventoryBalances.warehouseId))
+  .where(and(eq(inventoryBalances.variantId, variantId), isNotNull(warehouses.organizationId))))[0].b;
 const orderById = async (id: string) => (await db.select().from(orders).where(eq(orders.id, id)))[0];
 const checkout = (lines: svc.CartLineInput[], k = key()) => svc.placeCheckout(db, { lines, customer, idempotencyKey: k }, SECRET, ctx);
 const groupOf = async (orderId: string, org: string) => (await svc.adminOrder(db, adminA, orderId)).groups.find((g) => g.g.organizationId === org)!.g;
@@ -152,6 +155,7 @@ describe("checkout (acceptance scenario)", () => {
     await expect(svc.sellerOrder(db, sellerC, orderId)).rejects.toBeInstanceOf(AccessDenied);
     await expect(svc.confirmOrder(db, sellerC, orderId, ctx)).rejects.toBeInstanceOf(AccessDenied);
     await expect(svc.confirmOrder(db, ownerA, orderId, ctx)).rejects.toBeInstanceOf(AccessDenied);
+    await expect(svc.confirmOrder(db, sellerB, orderId, ctx)).rejects.toThrow(/Smarttime approves orders/); // the reseller can't approve
     await expect(svc.adminOrder(db, sellerB, orderId)).rejects.toBeInstanceOf(AccessDenied);
     expect((await svc.adminOrder(db, supportA, orderId)).order.id).toBe(orderId);
     expect((await svc.sellerOrders(db, sellerB, shopB, { tab: "confirm" })).list.map((x) => x.o.id)).toContain(orderId);
@@ -164,14 +168,21 @@ describe("checkout (acceptance scenario)", () => {
     expect(JSON.stringify(v.items)).not.toMatch(/cost/i);
   });
 
-  it("Seller B confirms: one unit reserved, the supplier is told", async () => {
-    await svc.confirmOrder(db, sellerB, orderId, ctx);
+  it("Smarttime is told who sold it and the reseller's profit", async () => {
+    const alerts = await db.select().from(adminAlerts).where(eq(adminAlerts.orderId, orderId));
+    expect(alerts.find((a) => a.kind === "sale")).toMatchObject({ amountCents: LKR(1800), shopId: shopB });
+    expect(alerts.find((a) => a.kind === "sale")!.title).toMatch(/sold: profit Rs 1,800/);
+  });
+
+  it("Smarttime approves: one unit reserved, the supplier is told", async () => {
+    await svc.confirmOrder(db, supportA, orderId, ctx);
     expect(await orderById(orderId)).toMatchObject({ status: "stock_reserved", paymentStatus: "cod_awaiting_collection" });
     expect(await balance(watch.variantId)).toMatchObject({ onHand: 100, reserved: 1 });
     const [w] = await market.loadSellable(db, { productIds: [watch.id] });
     expect(w.variants[0].stock).toBe(99);
     expect((await db.select().from(emailOutbox).where(eq(emailOutbox.template, "order_new_supplier"))).map((m) => m.toAddress)).toContain("a@p4.test");
-    await expect(svc.confirmOrder(db, sellerB, orderId, ctx)).rejects.toThrow(/already confirmed/);
+    await expect(svc.confirmOrder(db, supportA, orderId, ctx)).rejects.toThrow(/already confirmed/);
+    expect((await db.select().from(emailOutbox).where(eq(emailOutbox.template, "order_approved_seller"))).length).toBeGreaterThan(0);
   });
 
   it("the order is in Supplier A's queue only, with the warehouse to pick from", async () => {
@@ -235,14 +246,14 @@ describe("stock reservation", () => {
   it("confirming with too little stock marks the order out of stock; it can be confirmed once stock is free", async () => {
     const a = (await checkout([{ shop: "seller-b", variantId: scarce.variantId, qty: 2 }])).orderIds[0];
     const b = (await checkout([{ shop: "seller-b", variantId: scarce.variantId, qty: 2 }])).orderIds[0];
-    await svc.confirmOrder(db, sellerB, a, ctx);
-    await expect(svc.confirmOrder(db, sellerB, b, ctx)).rejects.toThrow(/Not enough stock of Limited Watch: 1 of 2/);
+    await svc.confirmOrder(db, supportA, a, ctx);
+    await expect(svc.confirmOrder(db, supportA, b, ctx)).rejects.toThrow(/Not enough stock of Limited Watch at the supplier: 1 of 2/);
     expect((await orderById(b)).status).toBe("out_of_stock");
     await expect(svc.cancelOrder(db, sellerB, a, "", ctx)).rejects.toThrow(/why/);
     await svc.cancelOrder(db, sellerB, a, "Customer cancelled", ctx);
     expect(await balance(scarce.variantId)).toMatchObject({ onHand: 3, reserved: 0 });
     expect((await db.select().from(stockReservations).where(eq(stockReservations.variantId, scarce.variantId)))[0].status).toBe("released");
-    await svc.confirmOrder(db, sellerB, b, ctx);
+    await svc.confirmOrder(db, supportA, b, ctx);
     expect(await balance(scarce.variantId)).toMatchObject({ onHand: 3, reserved: 2 });
     await svc.cancelOrder(db, sellerB, b, "test cleanup", ctx);
   });
@@ -250,7 +261,7 @@ describe("stock reservation", () => {
   it("confirmations at the same moment never reserve more than is on hand", async () => {
     const ids = [];
     for (let i = 0; i < 3; i++) ids.push((await checkout([{ shop: "seller-b", variantId: scarce.variantId, qty: 2 }])).orderIds[0]);
-    const results = await Promise.allSettled(ids.map((id) => svc.confirmOrder(db, sellerB, id, ctx)));
+    const results = await Promise.allSettled(ids.map((id) => svc.confirmOrder(db, supportA, id, ctx)));
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const b = await balance(scarce.variantId);
     expect(b.reserved).toBe(2);
@@ -261,7 +272,7 @@ describe("stock reservation", () => {
 
   it("a supplier can report a problem (hold) but not resume; work stops until the seller resumes", async () => {
     const id = (await checkout([{ shop: "seller-b", variantId: scarce.variantId, qty: 1 }])).orderIds[0];
-    await svc.confirmOrder(db, sellerB, id, ctx);
+    await svc.confirmOrder(db, supportA, id, ctx);
     const g = await groupOf(id, orgA);
     await expect(svc.holdOrder(db, ownerC, id, "not mine", ctx)).rejects.toBeInstanceOf(AccessDenied);
     await svc.holdOrder(db, ownerA, id, "Box damaged, checking stock", ctx);
@@ -323,14 +334,18 @@ describe("manual orders", () => {
     expect((await db.select({ c: sql<number>`count(*)::int` }).from(orders))[0].c).toBe(before);
   });
 
-  it("creates a confirmed order with stock reserved, at the seller's price, once per submission", async () => {
+  it("creates an order waiting for Smarttime's approval, at the seller's price, once per submission; a changed price is reported", async () => {
     const k = key();
     const reservedBefore = (await balance(watch.variantId)).reserved;
     const o = await svc.createManualOrder(db, sellerB, shopB, { ...base, idempotencyKey: k, lines: [{ variantId: watch.variantId, qty: 2, priceCents: LKR(3500) }] }, SECRET, ctx);
-    expect(o).toMatchObject({ channel: "whatsapp", status: "stock_reserved", totalCents: LKR(7000), sellerNote: "Asked for gift wrap", createdBy: sellerB.userId });
-    expect((await balance(watch.variantId)).reserved).toBe(reservedBefore + 2);
+    expect(o).toMatchObject({ channel: "whatsapp", status: "pending_confirmation", totalCents: LKR(7000), sellerNote: "Asked for gift wrap", createdBy: sellerB.userId });
+    expect((await balance(watch.variantId)).reserved).toBe(reservedBefore); // nothing reserved until approved
     const again = await svc.createManualOrder(db, sellerB, shopB, { ...base, idempotencyKey: k, lines: [{ variantId: watch.variantId, qty: 2, priceCents: LKR(3500) }] }, SECRET, ctx);
     expect(again.id).toBe(o.id);
+    const alerts = await db.select().from(adminAlerts).where(eq(adminAlerts.orderId, o.id));
+    expect(alerts.map((a) => a.kind).sort()).toEqual(["price_changed", "sale"]);
+    expect(alerts.find((a) => a.kind === "price_changed")!.body).toMatch(/sold at Rs 3,500/);
+    await svc.confirmOrder(db, supportA, o.id, ctx);
     expect((await balance(watch.variantId)).reserved).toBe(reservedBefore + 2);
     const v = await svc.sellerOrder(db, sellerB, o.id);
     expect(v.money).toMatchObject({ salesCents: LKR(7000), smartCents: LKR(4400), grossCents: LKR(2600), estimatedCents: LKR(2250) });
@@ -344,5 +359,55 @@ describe("manual orders", () => {
     const { actor, shop } = await seller("d@p4.test", "seller-d", false);
     await expect(svc.createManualOrder(db, actor, shop, { ...base, idempotencyKey: key(), lines: line }, SECRET, ctx)).rejects.toThrow(/approved/);
     await expect(svc.createManualOrder(db, sellerC, shopC, { ...base, idempotencyKey: key(), lines: line }, SECRET, ctx)).rejects.toThrow(/no longer available/); // not in Seller C's shop
+  });
+});
+
+describe("Smarttime's own warehouse", () => {
+  let item: { id: string; variantId: string };
+  beforeAll(async () => {
+    item = await product(ownerA, orgA, "Desk Lamp", "DL-1", LKR(1000), 5, LKR(2500));
+    await market.addListing(db, sellerB, shopB, item.id, [{ variantId: item.variantId, priceCents: LKR(2500) }], ctx);
+  });
+
+  it("only staff add stock to it; the supplier never sees it in their stock", async () => {
+    await expect(wh.adjustSmarttimeStock(db, ownerA, { variantId: item.variantId, delta: 3 }, ctx)).rejects.toBeInstanceOf(AccessDenied);
+    await expect(wh.adjustSmarttimeStock(db, supportA, { variantId: item.variantId, delta: -1 }, ctx)).rejects.toThrow(/why/);
+    expect(await wh.adjustSmarttimeStock(db, supportA, { variantId: item.variantId, delta: 3 }, ctx)).toBe(3);
+    const rows = await inventory.inventoryFor(db, ownerA, orgA);
+    expect(rows.filter((r) => r.variantId === item.variantId).map((r) => r.onHand)).toEqual([5]);
+    const [p] = await market.loadSellable(db, { productIds: [item.id] });
+    expect(p.variants[0].stock).toBe(8); // resellers can sell what either place holds
+    const cat = await wh.adminCatalogue(db, adminA, { stock: "smarttime" });
+    expect(cat.items.find((x) => x.id === item.id)).toMatchObject({ supplierStock: 5, smarttimeStock: 3 });
+  });
+
+  it("an order approved from Smarttime's warehouse reserves there, is packed by staff, and stays out of the supplier's queue", async () => {
+    const id = (await checkout([{ shop: "seller-b", variantId: item.variantId, qty: 2 }])).orderIds[0];
+    const g = await groupOf(id, orgA);
+    await svc.confirmOrder(db, supportA, id, ctx, { [g.id]: "smarttime" });
+    const [whRow] = await db.select().from(warehouses).where(eq(warehouses.code, wh.SMARTTIME_WAREHOUSE));
+    expect((await db.select().from(inventoryBalances).where(and(eq(inventoryBalances.variantId, item.variantId), eq(inventoryBalances.warehouseId, whRow.id))))[0]).toMatchObject({ onHand: 3, reserved: 2 });
+    expect((await svc.supplierQueue(db, ownerA, orgA, "to_pick")).groups.some((x) => x.g.id === g.id)).toBe(false);
+    expect((await svc.smarttimeQueue(db, supportA, "to_pick")).groups.some((x) => x.g.id === g.id)).toBe(true);
+    await expect(svc.smarttimeQueue(db, ownerA)).rejects.toBeInstanceOf(AccessDenied);
+    await expect(svc.supplierGroup(db, ownerA, g.id)).rejects.toBeInstanceOf(AccessDenied);
+    await expect(svc.advanceGroup(db, ownerA, g.id, "start_picking", ctx)).rejects.toBeInstanceOf(AccessDenied);
+    await svc.advanceGroup(db, supportA, g.id, "start_picking", ctx);
+    await svc.advanceGroup(db, supportA, g.id, "pack", ctx);
+    await expect(book(ownerA, g.id)).rejects.toBeInstanceOf(AccessDenied);
+    await book(supportA, g.id);
+    await svc.advanceGroup(db, supportA, g.id, "ready", ctx);
+    await svc.advanceGroup(db, supportA, g.id, "dispatch", ctx);
+    expect((await db.select().from(inventoryBalances).where(and(eq(inventoryBalances.variantId, item.variantId), eq(inventoryBalances.warehouseId, whRow.id))))[0]).toMatchObject({ onHand: 1, reserved: 0 });
+    expect(await balance(item.variantId)).toMatchObject({ onHand: 5, reserved: 0 }); // the supplier's own stock is untouched
+  });
+
+  it("can't ship from the warehouse without enough there", async () => {
+    const id = (await checkout([{ shop: "seller-b", variantId: item.variantId, qty: 3 }])).orderIds[0];
+    const g = await groupOf(id, orgA);
+    await expect(svc.confirmOrder(db, supportA, id, ctx, { [g.id]: "smarttime" })).rejects.toThrow(/in Smarttime's warehouse: 1 of 3/);
+    await svc.confirmOrder(db, supportA, id, ctx, { [g.id]: "supplier" });
+    expect(await balance(item.variantId)).toMatchObject({ onHand: 5, reserved: 3 });
+    await svc.cancelOrder(db, adminA, id, "test cleanup", ctx);
   });
 });

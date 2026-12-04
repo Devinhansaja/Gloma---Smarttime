@@ -7,6 +7,8 @@ import { homeFor } from "./rbac";
 import * as auth from "./service";
 import { clearSessionCookie, getAuth, requestCtx, sessionToken, setSessionCookie } from "./session";
 import { emailSchema, fieldErrors, handleSchema, passwordSchema, sellerSignupSchema, signInSchema } from "./validation";
+import { changeOwnPassword } from "../admin/accounts";
+import { BusinessError } from "./actor";
 
 export type FormState = { error?: string; code?: string; fields?: Record<string, string>; done?: boolean; values?: Record<string, string> };
 
@@ -95,4 +97,19 @@ export async function verifyEmailAction(_: FormState, fd: FormData): Promise<For
   const r = await auth.verifyEmail(await getDb(), String(fd.get("token") ?? ""), await requestCtx());
   if (!r.ok) return { error: r.error };
   redirect("/signin?verified=1");
+}
+
+/** The signed-in person chooses a new password (required after a temporary password from Smarttime). */
+export async function changePasswordAction(_: FormState, fd: FormData): Promise<FormState> {
+  const auth = await getAuth();
+  if (!auth || auth.mfaPending) redirect("/signin");
+  const password = String(fd.get("password") ?? ""), again = String(fd.get("confirm") ?? "");
+  if (password !== again) return { fields: { confirm: "The two passwords don't match." } };
+  try {
+    await changeOwnPassword(await getDb(), auth.user.id, auth.session.sessionId, password, await requestCtx());
+  } catch (e) {
+    if (e instanceof BusinessError) return { fields: { password: e.message } };
+    throw e;
+  }
+  redirect(homeFor(auth.grants));
 }

@@ -19,8 +19,8 @@ export default async function VerifyEmailPage({ searchParams }: { searchParams: 
           </>
         ) : (
           <>
-            <h1 style={{ marginTop: ".4rem" }}>{sent ? "Check your email" : "Need a new link?"}</h1>
-            <p>{sent ? <>We sent a confirmation link to <b>{email}</b>. It works for 48 hours.</> : "Enter your email and we will send the confirmation link again."}</p>
+            <h1 style={{ marginTop: ".4rem" }}>{sent ? "Thanks, you're signed up" : "Need a new link?"}</h1>
+            <p>{sent ? <>Smarttime checks every new account. You can sign in as soon as yours is approved. We also sent a confirmation link to <b>{email}</b> (it works for 48 hours).</> : "Enter your email and we will send the confirmation link again."}</p>
             {devToolsEnabled() && (
               <div className="s-note" style={{ margin: "1rem 0" }}>
                 <span><b>Development:</b> no email provider is connected, so emails are kept in the <Link href="/dev/outbox">development outbox</Link> instead of being sent.</span>

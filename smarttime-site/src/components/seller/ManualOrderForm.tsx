@@ -143,7 +143,7 @@ export default function ManualOrderForm({ shopId, options, delivery }: { shopId:
         <button className="s-btn s-btn--ink s-btn--block" type="submit" disabled={pending || !delivery || rows.some((r) => r.low || r.short || !r.qty)}>
           {pending ? "Creating…" : "Create order"}
         </button>
-        <p className="o-sub">The order is confirmed straight away: stock is reserved and the supplier is told to pack it.</p>
+        <p className="o-sub">The order goes to Smarttime for approval; once approved it is packed and sent.</p>
       </aside>
     </form>
   );

@@ -39,7 +39,7 @@ export default function SellerShell({ account, children }: { account: SellerAcco
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={isCur(n.href) ? "page" : undefined}>
               <Icon id={n.icon} size={19} /> {n.label}
-              {n.count ? <span className="c" aria-label={`${n.count} to confirm`}>{n.count}</span> : null}
+              {n.count ? <span className="c" aria-label={`${n.count} awaiting approval`}>{n.count}</span> : null}
             </Link>
           ))}
         </nav>

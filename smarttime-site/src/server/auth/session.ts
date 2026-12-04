@@ -47,6 +47,7 @@ export async function requireUser(next?: string): Promise<Auth> {
   const auth = await getAuth();
   if (!auth) redirect(next ? `/signin?next=${encodeURIComponent(next)}` : "/signin");
   if (auth.mfaPending) redirect("/signin/mfa");
+  if (auth.user.mustChangePassword) redirect("/change-password"); // signed in with a temporary password from Smarttime
   return auth;
 }
 

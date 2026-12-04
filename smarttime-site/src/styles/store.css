@@ -310,7 +310,7 @@
    Seller dashboard
    ========================================================================== */
 .d-shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); background: var(--paper); }
-.d-side { position: sticky; top: 0; height: 100vh; background: var(--ink); color: rgba(255, 255, 255, .75); display: flex; flex-direction: column; padding: 1.4rem 1rem; gap: 1.6rem; }
+.d-side { position: sticky; top: 0; height: 100vh; background: var(--ink); color: rgba(255, 255, 255, .75); display: flex; flex-direction: column; padding: 1.4rem 1rem; gap: 1.6rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .d-side .logo { padding: 0 .4rem; }
 .d-side .logo img { width: 32px; height: auto; }
 .d-side__shop { padding: .9rem; border-radius: 16px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1); }
@@ -908,6 +908,13 @@
 .o-money .neg { color: var(--muted); }
 .o-acts { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-start; }
 .o-acts details { width: 100%; }
+.o-acts form:has(.o-src) { width: 100%; display: grid; gap: .7rem; }
+.o-src { border: 1px solid var(--rule); border-radius: 10px; padding: .6rem .8rem .7rem; margin: 0; display: grid; gap: .35rem; }
+.o-src legend { font-weight: 700; font-size: .9rem; padding: 0 .3rem; }
+.o-src legend .o-sub { display: block; font-weight: 400; }
+.o-src label { display: grid; grid-template-columns: auto 1fr; gap: 0 .5rem; align-items: start; font-size: .88rem; cursor: pointer; }
+.o-src label .o-sub { grid-column: 2; }
+.o-src input:disabled + * { opacity: .6; }
 .o-acts summary { cursor: pointer; font-weight: 600; font-size: .88rem; }
 .o-acts textarea, .o-acts input[type="text"] { width: 100%; margin: .5rem 0; border: 1px solid var(--rule-strong); border-radius: 12px; padding: .6rem .8rem; font: inherit; background: var(--card); }
 .o-events { display: grid; gap: .7rem; font-size: .86rem; border-left: 2px solid var(--rule); padding-left: 1rem; }
@@ -959,3 +966,36 @@
 .s-trackform h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.03em; color: var(--ink); }
 .s-trackform form { display: grid; gap: 1rem; margin-top: 1.4rem; }
 @media (max-width: 560px) { .waybill__top { flex-direction: column; } .waybill__cod { text-align: left; } }
+
+/* Admin > Alerts */
+.al-list { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: .8rem; }
+.al { background: var(--card, #fff); border: 1px solid var(--rule); border-left: 5px solid #9aa3ad; border-radius: 12px; padding: .9rem 1.1rem; display: grid; gap: .35rem; }
+.al--sale { border-left-color: #0a8a1f; }
+.al--price_changed { border-left-color: #e0453a; }
+.al--order_to_approve { border-left-color: #12a3e0; }
+.al--new { box-shadow: 0 2px 12px rgba(20, 30, 60, .08); }
+.al__head { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.al__kind { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.al--new .al__kind::after { content: " · new"; color: #e0453a; }
+.al__title { margin: 0; font-weight: 700; font-size: 1.02rem; }
+.al__body { margin: 0; white-space: pre-wrap; font-size: .9rem; color: #444; }
+.al__profit { align-self: center; background: #0a8a1f; color: #fff; font-size: .82rem; padding: .3rem .6rem; border-radius: 10px; }
+
+/* Admin > Catalogue */
+.ac-filters { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: 1rem; }
+.ac-filters input[type="search"] { flex: 1 1 16rem; }
+.ac-filters input, .ac-filters select { min-height: 40px; border-radius: 99px; border: 1.5px solid var(--rule-strong); padding: 0 1rem; font: inherit; font-size: .9rem; background: var(--card); color: inherit; }
+.ac-filters select { padding-right: 2rem; }
+.ac-pill--supplier { background: #d97706; }
+.ac-stock { margin-top: .8rem; border-top: 1px solid #eee; padding-top: .6rem; }
+.ac-stock summary { cursor: pointer; font-weight: 600; font-size: .88rem; color: #0a5fb4; }
+.ac-stock__form { display: grid; gap: .45rem; margin-top: .6rem; }
+.ac-stock__row { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
+
+/* One-time sign-in details shown to staff */
+.sec-box { border: 2px solid #0a8a1f; background: #f1fbf3; border-radius: 12px; padding: .9rem 1rem; display: grid; gap: .5rem; margin-top: .6rem; }
+.sec-box__title { margin: 0; font-weight: 700; }
+.sec-box dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; }
+.sec-box dt { color: var(--muted); font-size: .85rem; }
+.sec-box dd { margin: 0; word-break: break-all; }
+.sec-box__pw { font-size: 1.1rem; font-weight: 700; letter-spacing: .04em; }

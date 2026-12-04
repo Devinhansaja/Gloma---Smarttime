@@ -32,6 +32,8 @@ export const fulfilmentStatus = pgEnum("fulfilment_status", [
   // Phase 5: the parcel follows its shipment
   "in_transit", "out_for_delivery", "delivered", "delivery_failed", "returning",
 ]);
+/** Who ships a parcel: the supplier from their own warehouse, or Smarttime from its warehouse. Chosen when Smarttime approves the order. */
+export const fulfilmentSource = pgEnum("fulfilment_source", ["supplier", "smarttime"]);
 export const reservationStatus = pgEnum("reservation_status", ["active", "released", "consumed"]);
 
 export const orders = pgTable("orders", {
@@ -84,6 +86,7 @@ export const fulfilmentGroups = pgTable("fulfilment_groups", {
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "restrict" }),
   number: integer("number").notNull(), // 1, 2, … within the order
   status: fulfilmentStatus("status").notNull().default("pending"),
+  source: fulfilmentSource("source").notNull().default("supplier"),
   codAmountCents: cents("cod_amount_cents").notNull(), // what the courier collects for this parcel
   dueBy: ts("due_by"), // dispatch target from the products' dispatch days, when every product has one
   reservedAt: ts("reserved_at"),
@@ -182,3 +185,23 @@ export const platformSettings = pgTable("platform_settings", {
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "restrict" }),
   updatedAt: updated(),
 });
+
+/**
+ * Messages for Smarttime staff in Admin > Alerts: a reseller's sale (shop and profit), a price that differs from the
+ * retail price, an order waiting for approval. Kept for the record; `readAt` marks them seen.
+ */
+export const adminAlertKind = pgEnum("admin_alert_kind", ["sale", "price_changed", "order_to_approve"]);
+export const adminAlerts = pgTable("admin_alerts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: adminAlertKind("kind").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  orderId: uuid("order_id").references(() => orders.id, { onDelete: "cascade" }),
+  shopId: uuid("shop_id").references(() => shops.id, { onDelete: "set null" }),
+  amountCents: cents("amount_cents"), // the reseller's profit for a sale
+  readAt: ts("read_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [
+  index("admin_alerts_created_idx").on(t.createdAt),
+  index("admin_alerts_unread_idx").on(t.readAt),
+]);

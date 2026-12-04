@@ -67,7 +67,7 @@ const groupOf = async (orderId: string, org: string) => (await db.select().from(
 async function readyOrder(phone2: string | null = null) {
   const r = await svc.placeCheckout(db, { lines: [{ shop: "seller-b", variantId: watch.variantId, qty: 1, shownCents: LKR(4000) }], customer: { ...customer, customerPhone2: phone2 }, idempotencyKey: key() }, SECRET, ctx);
   const id = r.orderIds[0];
-  await svc.confirmOrder(db, sellerB, id, ctx);
+  await svc.confirmOrder(db, supportA, id, ctx);
   const g = await groupOf(id, orgA);
   for (const s of ["start_picking", "pack", "ready"] as const) await svc.advanceGroup(db, ownerA, g.id, s, ctx);
   return { id, g, key: r.key };
@@ -128,7 +128,7 @@ describe("couriers", () => {
 describe("booking and handover", () => {
   it("a parcel is booked only when packed, by its own supplier or staff", async () => {
     const r = await svc.placeCheckout(db, { lines: [{ shop: "seller-b", variantId: watch.variantId, qty: 1, shownCents: LKR(4000) }], customer, idempotencyKey: key() }, SECRET, ctx);
-    await svc.confirmOrder(db, sellerB, r.orderIds[0], ctx);
+    await svc.confirmOrder(db, supportA, r.orderIds[0], ctx);
     const g = await groupOf(r.orderIds[0], orgA);
     await expect(ship.bookShipment(db, ownerA, g.id, { providerId: manualCourier }, ctx)).rejects.toThrow(/Pack the parcel/);
     await svc.advanceGroup(db, ownerA, g.id, "start_picking", ctx);
@@ -360,6 +360,7 @@ describe("lists and manifests", () => {
 
   it("a manifest lists parcels waiting for pickup; suppliers get only their own; spreadsheet formulas are neutralised", async () => {
     const r = await svc.createManualOrder(db, sellerB, shopB, { channel: "phone", customer: { ...customer, customerName: "=HYPERLINK(\"x\")" }, sellerNote: null, idempotencyKey: key(), lines: [{ variantId: watch.variantId, qty: 1, priceCents: LKR(4000) }] }, SECRET, ctx);
+    await svc.confirmOrder(db, supportA, r.id, ctx); // reseller orders wait for Smarttime's approval
     const g = await groupOf(r.id, orgA);
     for (const s of ["start_picking", "pack"] as const) await svc.advanceGroup(db, ownerA, g.id, s, ctx);
     await ship.bookShipment(db, ownerA, g.id, { providerId: manualCourier, trackingNumber: "PICKUP-01" }, ctx);

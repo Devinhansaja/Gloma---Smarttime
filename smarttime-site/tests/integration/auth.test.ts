@@ -45,7 +45,10 @@ describe("seller registration and email verification", () => {
     expect(await auth.handleAvailable(db, "admin")).toBe(false);
   });
 
-  it("blocks sign-in until the email is verified, then the link works once", async () => {
+  it("blocks sign-in until Smarttime approves the shop and the email is verified; the link works once", async () => {
+    const waiting = await auth.signIn(db, "seller@example.test", "letters and 123", ctx());
+    expect(waiting.ok || waiting.code).toBe("pending_approval");
+    await db.update(shops).set({ status: "approved" }).where(eq(shops.handle, "test-shop"));
     const before = await auth.signIn(db, "seller@example.test", "letters and 123", ctx());
     expect(before.ok || before.code).toBe("unverified");
     const token = await lastLink("seller@example.test");

@@ -11,6 +11,7 @@ import { Empty, fmtBytes, fmtDateTime, PageHead, Status } from "@/components/adm
 export const metadata = { title: "Supplier" };
 const KIND: Record<string, string> = { business_registration: "Business registration", owner_nic: "Owner's NIC", bank_proof: "Bank proof", other: "Other" };
 const DECISIONS: Record<string, { key: string; label: string; tone?: string; reason?: boolean }[]> = {
+  pending_verification: [{ key: "approve", label: "Approve supplier (no documents yet)" }],
   under_review: [{ key: "approve", label: "Approve supplier" }, { key: "reject", label: "Ask for changes", tone: "bad", reason: true }],
   approved: [{ key: "suspend", label: "Suspend", tone: "bad", reason: true }],
   suspended: [{ key: "reinstate", label: "Reinstate" }],

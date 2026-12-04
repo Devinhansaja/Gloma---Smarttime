@@ -135,7 +135,8 @@ export const priceHistory = pgTable("price_history", {
 
 export const warehouses = pgTable("warehouses", {
   id: uuid("id").primaryKey().defaultRandom(),
-  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "restrict" }),
+  // The supplier's warehouse; null for Smarttime's own warehouse (stock Smarttime holds and ships itself).
+  organizationId: uuid("organization_id").references(() => organizations.id, { onDelete: "restrict" }),
   code: text("code").notNull(),
   name: text("name").notNull(),
   district: text("district"),
@@ -145,6 +146,7 @@ export const warehouses = pgTable("warehouses", {
   updatedAt: updated(),
 }, (t) => [
   uniqueIndex("warehouses_org_code_uq").on(t.organizationId, t.code),
+  uniqueIndex("warehouses_smarttime_code_uq").on(t.code).where(sql`${t.organizationId} IS NULL`),
   check("warehouses_code_format", sql`${t.code} ~ '^[A-Z0-9][A-Z0-9-]{0,15}$'`),
 ]);
 

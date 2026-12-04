@@ -7,9 +7,10 @@
  * delivered parcel back "in transit". All of it runs in one transaction with the order locked, like the order service.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { courierEvents, courierProviders, fulfilmentGroups, orderEvents, orders, organizations, shipments, warehouses } from "../db/schema";
+import { SMARTTIME_WAREHOUSE } from "../warehouse/service";
 import { audit, type Ctx } from "../auth/service";
 import { BusinessError, need, type Actor } from "../auth/actor";
 import { AccessDenied, canAccessOrg, staffCan } from "../auth/rbac";
@@ -72,22 +73,22 @@ export async function setProviderActive(db: Db, actor: Actor, id: string, active
 
 // ---------------------------------------------------------------- access
 
-/** The supplier who packs the parcel, or Smarttime staff who support orders. */
-const mayShip = (actor: Actor, organizationId: string) =>
-  canAccessOrg(actor.grants, organizationId, "supplier.orders.fulfil") || staffCan(actor.grants, "orders.support");
+/** The supplier who packs the parcel, or Smarttime staff who support orders. Parcels from Smarttime's warehouse: staff only. */
+const mayShip = (actor: Actor, organizationId: string, source: "supplier" | "smarttime" = "supplier") =>
+  (source === "supplier" && canAccessOrg(actor.grants, organizationId, "supplier.orders.fulfil")) || staffCan(actor.grants, "orders.support");
 
 async function groupFor(db: Db | Tx, actor: Actor, groupId: string) {
   if (!UUID.test(groupId)) throw new AccessDenied();
   const [g] = await db.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.id, groupId));
-  if (!g || !mayShip(actor, g.organizationId)) throw new AccessDenied();
+  if (!g || !mayShip(actor, g.organizationId, g.source)) throw new AccessDenied();
   return g;
 }
 
 async function shipmentFor(db: Db | Tx, actor: Actor, shipmentId: string) {
   if (!UUID.test(shipmentId)) throw new AccessDenied();
-  const [row] = await db.select({ s: shipments, org: fulfilmentGroups.organizationId }).from(shipments)
+  const [row] = await db.select({ s: shipments, org: fulfilmentGroups.organizationId, source: fulfilmentGroups.source }).from(shipments)
     .innerJoin(fulfilmentGroups, eq(fulfilmentGroups.id, shipments.groupId)).where(eq(shipments.id, shipmentId));
-  if (!row || !mayShip(actor, row.org)) throw new AccessDenied();
+  if (!row || !mayShip(actor, row.org, row.source)) throw new AccessDenied();
   return row.s;
 }
 
@@ -371,7 +372,9 @@ export async function waybill(db: Db, actor: Actor, groupId: string) {
   const [row] = await db.select({ s: shipments, p: courierProviders }).from(shipments).innerJoin(courierProviders, eq(courierProviders.id, shipments.providerId))
     .where(and(eq(shipments.groupId, g.id), sql`${shipments.status} <> 'cancelled'`));
   const [org] = await db.select({ name: organizations.name, phone: organizations.contactPhone }).from(organizations).where(eq(organizations.id, g.organizationId));
-  const [from] = await db.select({ name: warehouses.name, district: warehouses.district }).from(warehouses).where(eq(warehouses.organizationId, g.organizationId)).orderBy(asc(warehouses.createdAt)).limit(1);
+  const [from] = g.source === "smarttime"
+    ? await db.select({ name: warehouses.name, district: warehouses.district }).from(warehouses).where(and(isNull(warehouses.organizationId), eq(warehouses.code, SMARTTIME_WAREHOUSE)))
+    : await db.select({ name: warehouses.name, district: warehouses.district }).from(warehouses).where(eq(warehouses.organizationId, g.organizationId)).orderBy(asc(warehouses.createdAt)).limit(1);
   const [{ parcels }] = await db.select({ parcels: sql<number>`count(*)::int` }).from(fulfilmentGroups).where(and(eq(fulfilmentGroups.orderId, o.id), sql`${fulfilmentGroups.status} <> 'cancelled'`));
   return { g, o, shipment: row?.s ?? null, courier: row?.p ?? null, supplier: org, from: from ?? null, parcels, cod: formatLkr(g.codAmountCents) };
 }

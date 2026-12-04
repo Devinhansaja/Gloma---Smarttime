@@ -97,25 +97,35 @@ export async function orderAction(_: FormState, fd: FormData): Promise<FormState
     const id = String(fd.get("orderId") ?? "");
     const reason = String(fd.get("reason") ?? "");
     const op = String(fd.get("op") ?? "");
-    if (op === "confirm") await svc.confirmOrder(db, actor, id, ctx);
+    if (op === "confirm") {
+      // source_<groupId> = supplier | smarttime: who ships each parcel, chosen by Smarttime staff when approving.
+      const sources: Record<string, svc.Source> = {};
+      for (const [k, v] of fd.entries()) {
+        const m = /^source_([0-9a-f-]{36})$/.exec(k);
+        if (m) sources[m[1]] = v === "smarttime" ? "smarttime" : "supplier";
+      }
+      await svc.confirmOrder(db, actor, id, ctx, sources);
+    }
     else if (op === "cancel") await svc.cancelOrder(db, actor, id, reason, ctx);
     else if (op === "hold") await svc.holdOrder(db, actor, id, reason, ctx);
     else if (op === "resume") await svc.resumeOrder(db, actor, id, ctx);
     else throw new BusinessError("Unknown action.");
     sellerPaths(id);
     revalidatePath(`/admin/orders/${id}`);
-    return { done: true, code: { confirm: "Confirmed. Stock is reserved and the supplier has been told.", cancel: "Order cancelled.", hold: "Order put on hold.", resume: "Order resumed." }[op] };
+    revalidatePath("/admin/warehouse", "layout");
+    return { done: true, code: { confirm: "Approved. Stock is reserved and the parcel is in its packing queue.", cancel: "Order cancelled.", hold: "Order put on hold.", resume: "Order resumed." }[op] };
   });
 }
 
 export async function groupAction(_: FormState, fd: FormData): Promise<FormState> {
   return attempt(async () => {
-    const actor = await currentActor("supplier.orders.fulfil");
+    const actor = await currentActor();
     const id = String(fd.get("groupId") ?? "");
     await svc.advanceGroup(await getDb(), actor, id, String(fd.get("step") ?? "") as GroupAction, await requestCtx());
     revalidatePath("/supplier/orders", "layout");
     revalidatePath("/seller/orders", "layout");
     revalidatePath("/admin/orders", "layout");
+    revalidatePath("/admin/warehouse", "layout");
     return { done: true, code: "saved" };
   });
 }

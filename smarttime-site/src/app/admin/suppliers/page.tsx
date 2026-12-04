@@ -6,7 +6,7 @@ import { listSuppliers } from "@/server/supplier/service";
 import { Empty, fmtDate, PageHead, Status, Tabs } from "@/components/admin/ui";
 
 export const metadata = { title: "Suppliers" };
-const FILTERS = [["", "All"], ["under_review", "To review"], ["pending_verification", "Not submitted"], ["approved", "Approved"], ["rejected", "Rejected"], ["suspended", "Suspended"]] as const;
+const FILTERS = [["", "All"], ["under_review", "To review"], ["pending_verification", "New, no documents"], ["approved", "Approved"], ["rejected", "Rejected"], ["suspended", "Suspended"]] as const;
 
 export default async function Suppliers({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
   const { status = "" } = await searchParams;

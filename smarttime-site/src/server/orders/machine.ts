@@ -69,7 +69,7 @@ export function aggregate(groups: readonly GroupStatus[]): OrderStatus {
 export const anyDispatched = (groups: readonly GroupStatus[]) => groups.some((g) => (RANK[g] ?? -1) >= 4);
 
 export const ORDER_LABEL: Record<OrderStatus, string> = {
-  draft: "Draft", pending_confirmation: "Needs confirmation", confirmed: "Confirmed", stock_reserved: "Confirmed, stock reserved",
+  draft: "Draft", pending_confirmation: "Awaiting approval", confirmed: "Confirmed", stock_reserved: "Confirmed, stock reserved",
   processing: "Being picked", packed: "Packed", ready_for_dispatch: "Ready for dispatch", dispatched: "Dispatched",
   in_transit: "In transit", out_for_delivery: "Out for delivery", delivered: "Delivered", completed: "Completed",
   cancelled: "Cancelled", on_hold: "On hold", out_of_stock: "Out of stock", delivery_failed: "Delivery failed",
@@ -77,7 +77,7 @@ export const ORDER_LABEL: Record<OrderStatus, string> = {
 };
 
 export const GROUP_LABEL: Record<GroupStatus, string> = {
-  pending: "Waiting for confirmation", stock_reserved: "To pick", processing: "Picking", packed: "Packed",
+  pending: "Awaiting approval", stock_reserved: "To pick", processing: "Picking", packed: "Packed",
   ready_for_dispatch: "Ready for dispatch", dispatched: "Dispatched", cancelled: "Cancelled",
   in_transit: "In transit", out_for_delivery: "Out for delivery", delivered: "Delivered", delivery_failed: "Delivery failed", returning: "Coming back",
 };

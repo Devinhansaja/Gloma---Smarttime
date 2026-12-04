@@ -2,9 +2,9 @@
  * Authentication service. Framework-free: every function takes the database handle, so the same code runs
  * in server actions, route handlers and integration tests. Cookies live in ./session.ts.
  */
-import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { auditLogs, authTokens, emailOutbox, rateLimits, sellerProfiles, sessions, shops, userRoles, users } from "../db/schema";
+import { auditLogs, authTokens, emailOutbox, organizations, rateLimits, sellerProfiles, sessions, shops, userRoles, users } from "../db/schema";
 import { decrypt, dummyHash, encrypt, hashPassword, needsRehash, randomToken, sha256, verifyPassword } from "../lib/crypto";
 import { isRole, requiresMfa, type Grant } from "./rbac";
 import { newTotpSecret, otpauthUrl, verifyTotp } from "./totp";
@@ -236,6 +236,14 @@ export async function signIn(db: Db, emailRaw: string, password: string, ctx: Ct
     await audit(db, ctx, "auth.signin_failed", { actor: u.id, targetType: "user", targetId: u.id, metadata: { reason: "password" } });
     return fail("invalid", GENERIC);
   }
+  // Resellers and suppliers can sign in only once Smarttime has approved their shop or business.
+  const waiting = await awaitingApproval(db, u.id);
+  if (waiting) {
+    await audit(db, ctx, "auth.signin_blocked", { actor: u.id, targetType: "user", targetId: u.id, metadata: { reason: waiting } });
+    return fail(waiting, waiting === "rejected"
+      ? "Smarttime didn't approve this account. Contact Smarttime support."
+      : "Your account is waiting for Smarttime to approve it. You can sign in as soon as it is approved.");
+  }
   if (u.status === "pending_verification") return fail("unverified", "Confirm your email first. We can send the link again.");
   if (u.status === "suspended") {
     await audit(db, ctx, "auth.signin_blocked", { actor: u.id, targetType: "user", targetId: u.id, metadata: { status: u.status } });
@@ -251,6 +259,22 @@ export async function signIn(db: Db, emailRaw: string, password: string, ctx: Ct
   await db.update(users).set({ lastLoginAt: now }).where(eq(users.id, u.id));
   await audit(db, ctx, "auth.signin", { actor: u.id, targetType: "user", targetId: u.id, metadata: { mfa } });
   return ok({ token, expiresAt, userId: u.id, grants, mfa });
+}
+
+/** "pending_approval" / "rejected" when every shop or business of this reseller / supplier is still waiting or was turned down. Staff never wait. */
+async function awaitingApproval(db: Db, userId: string): Promise<"pending_approval" | "rejected" | null> {
+  const gs = await grantsOf(db, userId);
+  if (gs.some((g) => ["super_admin", "platform_admin", "finance_officer", "support_officer", "customer", "courier_operator"].includes(g.role))) return null;
+  const shopIds = gs.filter((g) => g.shopId).map((g) => g.shopId!);
+  const orgIds = gs.filter((g) => g.organizationId).map((g) => g.organizationId!);
+  if (!shopIds.length && !orgIds.length) return null;
+  const [ss, os] = await Promise.all([
+    shopIds.length ? db.select({ status: shops.status }).from(shops).where(inArray(shops.id, shopIds)) : [],
+    orgIds.length ? db.select({ status: organizations.status }).from(organizations).where(inArray(organizations.id, orgIds)) : [],
+  ]);
+  const statuses = [...ss.map((s) => s.status as string), ...os.map((o) => o.status as string)];
+  if (statuses.some((s) => s !== "pending_approval" && s !== "pending_verification" && s !== "under_review" && s !== "rejected")) return null;
+  return statuses.every((s) => s === "rejected") ? "rejected" : "pending_approval";
 }
 
 // ---------------------------------------------------------------- password reset

@@ -9,7 +9,7 @@
  * `dispatch` stock movement.
  */
 import { createHmac, randomInt } from "node:crypto";
-import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/open";
 import {
   courierEvents, courierProviders, fulfilmentGroups, inventoryBalances, orderEvents, orderFinancials, orderItems, orders, organizations, platformSettings, productVariants, products,
@@ -27,6 +27,8 @@ import { aggregate, anyDispatched, canOrder, GROUP_STEP, type Channel, type Grou
 import type { CustomerInput } from "./validation";
 import { orderShipments } from "../logistics/views";
 import { trackingLink } from "../logistics/shipping";
+import { alertsForOrder } from "../admin/alerts";
+import { SMARTTIME_WAREHOUSE } from "../warehouse/service";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Order = typeof orders.$inferSelect;
@@ -164,6 +166,8 @@ async function insertOrder(tx: Tx, o: NewOrder, now: Date): Promise<Order> {
   })));
   await tx.insert(orderFinancials).values({ orderId: order.id, ...figures });
   await tx.insert(orderEvents).values({ orderId: order.id, type: "placed", toStatus: "pending_confirmation", actorUserId: o.createdBy, metadata: { channel: o.channel } });
+  await alertsForOrder(tx, order, o.lines.map((l) => ({ productName: l.product.name, optionLabel: l.variant.optionLabel, qty: l.qty, priceCents: l.priceCents, retailCents: l.variant.recommendedCents })),
+    figures.sellerGrossCents, figures.salesCents);
   return order;
 }
 
@@ -206,14 +210,14 @@ export async function placeCheckout(db: Db, input: { lines: CartLineInput[]; cus
   }
   for (const o of created) {
     await audit(db, ctx, "order.placed", { targetType: "order", targetId: o.id, metadata: { reference: o.reference, channel: o.channel } });
-    if (o.shopId) await notifyShop(db, o.shopId, `New order ${o.reference} to confirm`, `A customer placed order ${o.reference} (${formatLkr(o.totalCents)}, cash on delivery) in your shop.\nCall them to confirm, then confirm it in the Reseller hub: Orders.`, "order_new_seller");
+    if (o.shopId) await notifyShop(db, o.shopId, `New order ${o.reference} to confirm`, `A customer placed order ${o.reference} (${formatLkr(o.totalCents)}, cash on delivery) in your shop.\nSmarttime checks and approves it, then it is packed and sent. Follow it in the Reseller hub: Orders.`, "order_new_seller");
   }
   return { key, references: created.map((o) => o.reference), orderIds: created.map((o) => o.id) };
 }
 
 /**
- * An order a seller took on Facebook, WhatsApp, by phone or in person. The seller has already spoken to the customer,
- * so it is confirmed and its stock reserved at once; if there isn't enough stock nothing is created.
+ * An order a reseller took on Facebook, WhatsApp, by phone or in person. Like every order it waits for Smarttime to
+ * approve it (Admin > Orders); if there isn't enough stock for it now, nothing is created.
  */
 export async function createManualOrder(db: Db, actor: Actor, shopId: string, input: {
   channel: Channel; customer: CustomerInput; sellerNote: string | null; idempotencyKey: string; lines: { variantId: string; qty: number; priceCents: number }[];
@@ -235,20 +239,15 @@ export async function createManualOrder(db: Db, actor: Actor, shopId: string, in
     if (!Number.isInteger(l.qty) || l.qty < 1 || l.qty > MAX_QTY) throw new BusinessError(`Quantities are 1 to ${MAX_QTY}.`, "invalid", "lines");
     const c = checkSellingPrice(l.priceCents, v.smartCents, v.minPriceCents);
     if (!c.ok) throw new BusinessError(c.reason === "below_minimum" ? `The lowest price for ${e.product.name} is ${formatLkr(c.minimum!)}.` : "Check the selling prices.", "price", "lines");
+    if (v.stock < l.qty) throw new BusinessError(`Not enough stock of ${e.product.name}${v.optionLabel ? ` (${v.optionLabel})` : ""}: ${Math.max(0, v.stock)} available.`, "out_of_stock", "lines");
     return { product: e.product, variant: v, qty: l.qty, priceCents: l.priceCents, listingId: e.listing.id };
   });
   const now = ctx.now ?? new Date();
-  const order = await db.transaction(async (tx) => {
-    const o = await insertOrder(tx, {
-      shopId, channel: input.channel, customer: input.customer, sellerNote: input.sellerNote, lines,
-      idempotencyKey: input.idempotencyKey, tokenHash: sha256(orderAccessKey(secret, input.idempotencyKey)), createdBy: actor.userId, delivery,
-    }, now);
-    try { await reserve(tx, o.id, now); }
-    catch (e) { if (e instanceof StockProblem) throw new BusinessError(e.message, e.code, "lines"); throw e; }
-    return confirmed(tx, o, actor.userId, now);
-  });
+  const order = await db.transaction((tx) => insertOrder(tx, {
+    shopId, channel: input.channel, customer: input.customer, sellerNote: input.sellerNote, lines,
+    idempotencyKey: input.idempotencyKey, tokenHash: sha256(orderAccessKey(secret, input.idempotencyKey)), createdBy: actor.userId, delivery,
+  }, now));
   await audit(db, ctx, "order.created_manual", { actor: actor.userId, targetType: "order", targetId: order.id, metadata: { reference: order.reference, channel: order.channel } });
-  await notifySuppliers(db, order.id);
   return order;
 }
 
@@ -258,8 +257,14 @@ class StockProblem extends Error {
   constructor(message: string, readonly code: "out_of_stock" | "unavailable") { super(message); }
 }
 
-/** Reserves every line of the order, from the supplier's warehouses with the most free stock first. All or nothing. */
-async function reserve(tx: Tx, orderId: string, now: Date) {
+export type Source = "supplier" | "smarttime";
+
+/**
+ * Reserves every line of the order, all or nothing. Each parcel takes its stock from where Smarttime chose when
+ * approving: the supplier's warehouses (most free stock first) or Smarttime's own warehouse.
+ */
+async function reserve(tx: Tx, orderId: string, now: Date, sources: Readonly<Record<string, Source>> = {}) {
+  const sourceOf = (groupId: string): Source => sources[groupId] === "smarttime" ? "smarttime" : "supplier";
   const items = await tx.select({ i: orderItems, active: productVariants.active, productStatus: products.status, orgStatus: organizations.status, org: productVariants.organizationId, dispatchDays: products.dispatchDays })
     .from(orderItems)
     .innerJoin(productVariants, eq(productVariants.id, orderItems.variantId))
@@ -268,9 +273,11 @@ async function reserve(tx: Tx, orderId: string, now: Date) {
     .where(eq(orderItems.orderId, orderId));
   for (const { i, active, productStatus, orgStatus, org } of items) {
     if (!active || productStatus !== "approved" || orgStatus !== "approved") throw new StockProblem(`${i.productName} is no longer available.`, "unavailable");
+    const fromSmarttime = sourceOf(i.groupId) === "smarttime";
     const places = await tx.select({ warehouseId: inventoryBalances.warehouseId, free: sql<number>`${inventoryBalances.onHand} - ${inventoryBalances.reserved}` })
       .from(inventoryBalances).innerJoin(warehouses, eq(warehouses.id, inventoryBalances.warehouseId))
-      .where(and(eq(inventoryBalances.variantId, i.variantId), eq(warehouses.active, true), eq(warehouses.organizationId, org)))
+      .where(and(eq(inventoryBalances.variantId, i.variantId), eq(warehouses.active, true),
+        fromSmarttime ? and(isNull(warehouses.organizationId), eq(warehouses.code, SMARTTIME_WAREHOUSE)) : eq(warehouses.organizationId, org)))
       .orderBy(desc(sql`${inventoryBalances.onHand} - ${inventoryBalances.reserved}`));
     let left = i.qty;
     for (const p of places) {
@@ -284,14 +291,14 @@ async function reserve(tx: Tx, orderId: string, now: Date) {
       left -= take;
       if (!left) break;
     }
-    if (left > 0) throw new StockProblem(`Not enough stock of ${i.productName}${i.optionLabel ? ` (${i.optionLabel})` : ""}: ${i.qty - left} of ${i.qty} available.`, "out_of_stock");
+    if (left > 0) throw new StockProblem(`Not enough stock of ${i.productName}${i.optionLabel ? ` (${i.optionLabel})` : ""} ${fromSmarttime ? "in Smarttime's warehouse" : "at the supplier"}: ${i.qty - left} of ${i.qty} available.`, "out_of_stock");
   }
   // Dispatch target per parcel: the slowest product's dispatch days, only when every product in it has one.
   const groups = await tx.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.orderId, orderId));
   for (const g of groups) {
     const days = items.filter((x) => x.i.groupId === g.id).map((x) => x.dispatchDays);
     const dueBy = days.length && days.every((d) => d !== null) ? new Date(now.getTime() + Math.max(...(days as number[])) * 86_400_000) : null;
-    await tx.update(fulfilmentGroups).set({ status: "stock_reserved", reservedAt: now, dueBy, updatedAt: now }).where(eq(fulfilmentGroups.id, g.id));
+    await tx.update(fulfilmentGroups).set({ status: "stock_reserved", source: sourceOf(g.id), reservedAt: now, dueBy, updatedAt: now }).where(eq(fulfilmentGroups.id, g.id));
   }
 }
 
@@ -379,15 +386,20 @@ export async function syncOrder(tx: Tx, o: Order, actorUserId: string | null, no
 
 // ---------------------------------------------------------------- order actions (seller or staff)
 
-/** Confirms the order and reserves its stock. With too little stock the order becomes "out of stock" and can be confirmed again later. */
-export async function confirmOrder(db: Db, actor: Actor, orderId: string, ctx: Ctx) {
+/**
+ * Smarttime approves the order and reserves its stock. For each parcel staff choose who ships it: the supplier
+ * (default) or Smarttime from its own warehouse. With too little stock the order becomes "out of stock" and can be
+ * approved again later (perhaps from the other place). Resellers can't approve orders.
+ */
+export async function confirmOrder(db: Db, actor: Actor, orderId: string, ctx: Ctx, sources: Readonly<Record<string, Source>> = {}) {
   const o = await orderFor(db, actor, orderId, "manage");
+  if (!staffCan(actor.grants, "orders.support")) throw new BusinessError("Smarttime approves orders. You'll see it move on here once it's approved.", "staff_only");
   const now = ctx.now ?? new Date();
   try {
     await db.transaction(async (tx) => {
       const cur = await locked(tx, o.id);
       if (!canOrder("confirm", cur.status as OrderStatus)) throw new BusinessError(cur.status === "cancelled" ? "This order was cancelled." : "This order is already confirmed.", "stale");
-      await reserve(tx, cur.id, now);
+      await reserve(tx, cur.id, now, sources);
       await confirmed(tx, cur, actor.userId, now);
     });
   } catch (e) {
@@ -401,8 +413,9 @@ export async function confirmOrder(db: Db, actor: Actor, orderId: string, ctx: C
     await audit(db, ctx, "order.out_of_stock", { actor: actor.userId, targetType: "order", targetId: o.id });
     throw new BusinessError(`${e.message} The order is marked out of stock: confirm it again when stock arrives, or cancel it.`, "out_of_stock");
   }
-  await audit(db, ctx, "order.confirmed", { actor: actor.userId, targetType: "order", targetId: o.id });
+  await audit(db, ctx, "order.confirmed", { actor: actor.userId, targetType: "order", targetId: o.id, metadata: { sources } });
   await notifySuppliers(db, o.id);
+  if (o.shopId) await notifyShop(db, o.shopId, `Order ${o.reference} is approved`, `Smarttime approved order ${o.reference}. It is being packed for the courier.`, "order_approved_seller");
 }
 
 /** Cancels an order that hasn't left any warehouse, and gives its reserved stock back. */
@@ -469,7 +482,9 @@ export async function advanceGroup(db: Db, actor: Actor, groupId: string, action
   if (!/^[0-9a-f-]{36}$/.test(groupId) || !GROUP_STEP[action]) throw new AccessDenied();
   const [g] = await db.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.id, groupId));
   if (!g) throw new AccessDenied();
-  needOrg(actor, g.organizationId, "supplier.orders.fulfil");
+  // Parcels from Smarttime's warehouse are packed by Smarttime staff; the others by their supplier.
+  if (g.source === "smarttime") { if (!staffCan(actor.grants, "orders.support")) throw new AccessDenied(); }
+  else needOrg(actor, g.organizationId, "supplier.orders.fulfil");
   const step = GROUP_STEP[action];
   const now = ctx.now ?? new Date();
   const ref = await db.transaction(async (tx) => {
@@ -512,7 +527,7 @@ async function notifySuppliers(db: Db, orderId: string) {
     .innerJoin(orders, eq(orders.id, fulfilmentGroups.orderId))
     .innerJoin(userRoles, and(eq(userRoles.organizationId, fulfilmentGroups.organizationId), eq(userRoles.role, "supplier_owner")))
     .innerJoin(users, eq(users.id, userRoles.userId))
-    .where(and(eq(fulfilmentGroups.orderId, orderId), eq(fulfilmentGroups.status, "stock_reserved")));
+    .where(and(eq(fulfilmentGroups.orderId, orderId), eq(fulfilmentGroups.status, "stock_reserved"), eq(fulfilmentGroups.source, "supplier")));
   for (const r of rows) {
     await queueEmail(db, { to: r.email, subject: `New order to pack: ${r.ref}`, body: `Order ${r.ref} (parcel ${r.n}) is confirmed and its stock is reserved.\nOpen the supplier portal: Orders, to pick and pack it.`, template: "order_new_supplier" });
   }
@@ -622,11 +637,21 @@ const QUEUE: Record<QueueTab, GroupStatus[]> = {
 /** A supplier's picking, packing and dispatch queues. Only their own parcels; no seller prices or earnings. */
 export async function supplierQueue(db: Db, actor: Actor, organizationId: string, tab: QueueTab = "to_pick") {
   needOrg(actor, organizationId, "supplier.orders.fulfil");
+  return queue(db, and(eq(fulfilmentGroups.organizationId, organizationId), eq(fulfilmentGroups.source, "supplier"))!, tab);
+}
+
+/** Smarttime's own packing queue: parcels approved to ship from Smarttime's warehouse. Staff only. */
+export async function smarttimeQueue(db: Db, actor: Actor, tab: QueueTab = "to_pick") {
+  if (!staffCan(actor.grants, "orders.support")) throw new AccessDenied();
+  return queue(db, and(eq(fulfilmentGroups.source, "smarttime"), sql`${fulfilmentGroups.status} <> 'pending'`)!, tab);
+}
+
+async function queue(db: Db, scope: SQL, tab: QueueTab) {
   const counts = await db.select({ status: fulfilmentGroups.status, n: sql<number>`count(*)::int` }).from(fulfilmentGroups)
-    .where(eq(fulfilmentGroups.organizationId, organizationId)).groupBy(fulfilmentGroups.status);
+    .where(scope).groupBy(fulfilmentGroups.status);
   const groups = await db.select({ g: fulfilmentGroups, ref: orders.reference, orderStatus: orders.status, holdReason: orders.holdReason, placedAt: orders.placedAt, city: orders.city, district: orders.district })
     .from(fulfilmentGroups).innerJoin(orders, eq(orders.id, fulfilmentGroups.orderId))
-    .where(and(eq(fulfilmentGroups.organizationId, organizationId), inArray(fulfilmentGroups.status, QUEUE[tab])))
+    .where(and(scope, inArray(fulfilmentGroups.status, QUEUE[tab])))
     .orderBy(tab === "dispatched" ? desc(fulfilmentGroups.dispatchedAt) : asc(sql`coalesce(${fulfilmentGroups.dueBy}, ${fulfilmentGroups.reservedAt})`))
     .limit(tab === "dispatched" ? 50 : 300);
   const ids = groups.map((x) => x.g.id);
@@ -650,7 +675,8 @@ export async function supplierQueue(db: Db, actor: Actor, organizationId: string
 export async function supplierGroup(db: Db, actor: Actor, groupId: string) {
   if (!/^[0-9a-f-]{36}$/.test(groupId)) throw new AccessDenied();
   const [g] = await db.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.id, groupId));
-  if (!g || !canAccessOrg(actor.grants, g.organizationId, "supplier.orders.fulfil")) throw new AccessDenied();
+  const allowed = g && (g.source === "smarttime" ? staffCan(actor.grants, "orders.support") : canAccessOrg(actor.grants, g.organizationId, "supplier.orders.fulfil"));
+  if (!g || !allowed) throw new AccessDenied();
   const [o] = await db.select().from(orders).where(eq(orders.id, g.orderId));
   const [items, res, events, org, shop] = await Promise.all([
     db.select({ id: orderItems.id, name: orderItems.productName, option: orderItems.optionLabel, sku: orderItems.sku, qty: orderItems.qty }).from(orderItems).where(eq(orderItems.groupId, g.id)).orderBy(asc(orderItems.sku)),

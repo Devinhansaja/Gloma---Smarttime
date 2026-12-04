@@ -77,7 +77,8 @@ export async function inventoryFor(db: Db, actor: Actor, organizationId: string)
     warehouseId: inventoryBalances.warehouseId, onHand: inventoryBalances.onHand, reserved: inventoryBalances.reserved,
   }).from(productVariants)
     .innerJoin(products, eq(products.id, productVariants.productId))
-    .leftJoin(inventoryBalances, eq(inventoryBalances.variantId, productVariants.id))
+    // Only the supplier's own warehouses: stock Smarttime holds in its warehouse is not theirs to see or change.
+    .leftJoin(inventoryBalances, and(eq(inventoryBalances.variantId, productVariants.id), sql`${inventoryBalances.warehouseId} in (select id from warehouses where organization_id = ${organizationId})`))
     .where(and(eq(productVariants.organizationId, organizationId), eq(productVariants.active, true), sql`${products.status} <> 'archived'`))
     .orderBy(asc(products.name), asc(productVariants.sku));
 }
@@ -87,5 +88,5 @@ export async function movementsFor(db: Db, actor: Actor, organizationId: string,
   return db.select({ m: stockMovements, sku: productVariants.sku, warehouse: warehouses.code }).from(stockMovements)
     .innerJoin(productVariants, eq(productVariants.id, stockMovements.variantId))
     .innerJoin(warehouses, eq(warehouses.id, stockMovements.warehouseId))
-    .where(eq(productVariants.organizationId, organizationId)).orderBy(desc(stockMovements.id)).limit(limit);
+    .where(and(eq(productVariants.organizationId, organizationId), eq(warehouses.organizationId, organizationId))).orderBy(desc(stockMovements.id)).limit(limit);
 }

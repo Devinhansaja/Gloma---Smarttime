@@ -31,3 +31,9 @@ export async function sellerContext() {
   const [shop] = shopId ? await db.select().from(shops).where(eq(shops.id, shopId)) : [];
   return { auth, actor: actorOf(auth), shop: shop ?? null, db };
 }
+
+/** Smarttime staff who handle orders (approval, Smarttime's warehouse) for admin order pages. */
+export async function staffContext(next = "/admin/orders") {
+  const auth = await requirePermission("orders.support", next);
+  return { auth, actor: actorOf(auth), db: await getDb() };
+}

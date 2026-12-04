@@ -10,7 +10,7 @@ import { formatLkr } from "@/server/lib/money";
 export const metadata: Metadata = { title: "Orders" };
 
 const TABS: { key: OrderTab; label: string }[] = [
-  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
+  { key: "confirm", label: "Awaiting approval" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
   { key: "problems", label: "Delivery problems" }, { key: "delivered", label: "Delivered" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
 ];
 const when = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -27,9 +27,9 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     <>
       <div className="d-top">
         <div>
-          <p className="s-label">{counts.all} order{counts.all === 1 ? "" : "s"}{counts.confirm ? ` · ${counts.confirm} to confirm` : ""}</p>
+          <p className="s-label">{counts.all} order{counts.all === 1 ? "" : "s"}{counts.confirm ? ` · ${counts.confirm} awaiting approval` : ""}</p>
           <h1>Orders</h1>
-          <p>Orders from your shop and the ones you add yourself. Confirm shop orders after you call the customer: that reserves the stock and tells the supplier.</p>
+          <p>Orders from your shop and the ones you add yourself. Smarttime checks and approves every order, then it is packed and sent to the courier.</p>
         </div>
         {shop.status === "approved" && <div className="d-actions"><Link className="s-btn s-btn--ink s-btn--sm" href="/seller/orders/new"><Icon id="plus" size={16} /> New order</Link></div>}
       </div>

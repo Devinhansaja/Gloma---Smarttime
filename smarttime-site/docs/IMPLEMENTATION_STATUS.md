@@ -115,9 +115,21 @@ No courier company's system is connected and no courier API endpoint is used or 
 | COD collection and courier settlement reports | Not started | Phase 6 (finance) |
 | Return shipments | Not started | Phase 7 |
 
+## Smarttime approval, warehouse and alerts (December 2026, on `feature/platform-phase-6`)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Orders approved by Smarttime | Done | Every order (shop checkout, a reseller's manual order, Smarttime catalogue) waits as "Awaiting approval" until staff approve it in Admin > Orders. Resellers can no longer confirm orders; manual orders no longer reserve stock at once |
+| Who ships each parcel | Done | On approval staff choose per parcel: **from Smarttime's warehouse to the courier** (only offered when the warehouse holds enough free stock) or **the supplier sends it through Smarttime**. Stock is reserved in the chosen place (`fulfilment_groups.source`) |
+| Smarttime warehouse (`/admin/warehouse`) | Done | One warehouse with no supplier (code `SMARTTIME`). Staff record goods in and corrections (corrections need a note) from Admin > Catalogue; warehouse parcels have their own packing queue, packing slip, courier booking and waybill, all staff only |
+| Admin alerts (`/admin/alerts`) | Done | A reseller sale: shop name and the reseller's profit. Any price different from the retail price: who raised or lowered it, per product, with the difference. Catalogue orders: an order to approve. Unread count in the menu |
+| Admin catalogue (`/admin/catalogue`) | Done | Every product on sale as a card, like resellers see it, with supplier price, company price, retail price, Smarttime's margin, stock at the supplier and in Smarttime's warehouse. Filters: supplier, stock (in stock, low ≤ 5, out, in Smarttime's warehouse), search |
+| Sign-up waits for approval | Done | Resellers and suppliers can sign up, but sign in only once Smarttime approves their shop or business; approving also confirms the account. Suppliers can be approved before sending documents and add documents afterwards |
+| Accounts made by Smarttime (`/admin/users/new`) | Done | Staff create a reseller (with an approved shop) or a supplier (approved, with a main warehouse). A temporary password is shown once; the person must choose their own at first sign-in. Staff can issue a new temporary password from Users. Passwords are stored only as hashes: nobody, staff included, can read them |
+
 ## Phases 6–8
 
-Not started. See `IMPLEMENTATION_PLAN.md`.
+Phase 6 (finance) is paused. Phases 7–8 not started. See `IMPLEMENTATION_PLAN.md`.
 
 ## How to run
 

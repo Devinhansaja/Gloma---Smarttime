@@ -36,9 +36,9 @@ export default async function SellerOrder({ params, searchParams }: { params: Pr
           <p><OrderPill status={status} /> <span className="o-sub" style={{ display: "inline", marginLeft: ".4rem" }}>{status === "cancelled" ? `Reason: ${o.cancelReason}` : paymentLabel(o.paymentStatus)}</span></p>
         </div>
       </div>
-      {sp.created && <p className="s-ok" role="status" style={{ marginBottom: "1rem" }}>Order created and stock reserved. The supplier has been told to pack it.</p>}
-      {status === "pending_confirmation" && <div className="o-warn" style={{ marginBottom: "1rem" }}>Call {o.customerName} on {o.customerPhone} to check the order and address, then confirm it. Stock is reserved only when you confirm.</div>}
-      {status === "out_of_stock" && <div className="o-warn" style={{ marginBottom: "1rem" }}>There wasn&apos;t enough stock to confirm this order. Try again later, or cancel it and let the customer know.</div>}
+      {sp.created && <p className="s-ok" role="status" style={{ marginBottom: "1rem" }}>Order created. It is waiting for Smarttime to approve it.</p>}
+      {status === "pending_confirmation" && <div className="o-warn" style={{ marginBottom: "1rem" }}>Waiting for Smarttime to approve this order. If anything is wrong (address, phone), cancel it or tell Smarttime.</div>}
+      {status === "out_of_stock" && <div className="o-warn" style={{ marginBottom: "1rem" }}>There wasn&apos;t enough stock to approve this order yet. Smarttime will try again when stock arrives; you can cancel it and let the customer know.</div>}
       {status === "on_hold" && <div className="o-warn" style={{ marginBottom: "1rem" }}>On hold: {o.holdReason}</div>}
       {status === "delivery_failed" && <div className="o-warn" style={{ marginBottom: "1rem" }}>The courier couldn&apos;t deliver a parcel. Call {o.customerName} on {o.customerPhone} so they are in when the courier tries again.</div>}
       {status === "returning" && <div className="o-warn" style={{ marginBottom: "1rem" }}>A parcel is going back to the supplier. Returns and refunds are handled with Smarttime for now.</div>}

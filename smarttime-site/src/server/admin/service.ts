@@ -6,6 +6,7 @@ import type { Db } from "../db/open";
 import { auditLogs, shops, userRoles, users } from "../db/schema";
 import { audit, invalidateAllSessions, queueEmail, setUserStatus, type Ctx } from "../auth/service";
 import { BusinessError, need, type Actor } from "../auth/actor";
+import { activateUsers } from "./accounts";
 
 /** Escapes LIKE wildcards in user input. */
 const like = (s: string) => s.replace(/[%_\\]/g, (c) => "\\" + c);
@@ -67,6 +68,7 @@ export async function reviewShop(db: Db, actor: Actor, shopId: string, decision:
   const [row] = await db.update(shops).set({ status: t.to, updatedAt: ctx.now ?? new Date() })
     .where(and(eq(shops.id, shopId), inArray(shops.status, [...t.from]))).returning();
   if (!row) throw new BusinessError("This shop is not in a state where that applies. Reload the page.", "state");
+  if (decision === "approve") await activateUsers(db, [row.ownerUserId], ctx.now ?? new Date()); // they can sign in now
   await audit(db, ctx, `shop.${decision}`, { actor: actor.userId, targetType: "shop", targetId: shopId, metadata: { reason: reason?.trim() || null } });
   const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, row.ownerUserId));
   const body = { approve: `Your shop ${row.name} is approved.`, suspend: `Your shop ${row.name} is suspended:\n${reason?.trim()}`, reinstate: `Your shop ${row.name} is active again.` }[decision];
