@@ -10,6 +10,8 @@ import { PageHead } from "@/components/admin/ui";
 import { GroupPill } from "@/components/orders/Pills";
 import Events from "@/components/orders/Events";
 import { formatLkr } from "@/server/lib/money";
+import { activeProviders } from "@/server/logistics/service";
+import ShipmentPanel from "@/components/orders/Shipment";
 
 export const metadata = { title: "Parcel" };
 
@@ -20,6 +22,8 @@ export default async function SupplierParcel({ params }: { params: Promise<{ id:
   const { group: g, order: o } = p;
   const next = nextGroupAction(g.status as GroupStatus);
   const held = o.status === "on_hold";
+  const couriers = (await activeProviders(db)).map((c) => ({ id: c.id, name: c.name, kind: c.kind }));
+  const needsBooking = next === "dispatch" && !p.shipment;
   return (
     <>
       <p style={{ marginBottom: ".8rem" }}><Link href="/supplier/orders">← Orders to pack</Link></p>
@@ -54,13 +58,13 @@ export default async function SupplierParcel({ params }: { params: Promise<{ id:
         </div>
         <section className="o-card" aria-labelledby="a-h" style={{ alignSelf: "start" }}>
           <h2 id="a-h">Next step</h2>
-          {next && !held && o.status !== "cancelled" ? (
+          {needsBooking && !held ? <p className="o-sub">Book a courier below, put the waybill on the parcel, then hand it over.</p> : next && !held && o.status !== "cancelled" ? (
             <ActionForm action={groupAction} className="">
               <input type="hidden" name="groupId" value={g.id} /><input type="hidden" name="step" value={next} />
               <button className="p-btn" type="submit">{GROUP_ACTION_LABEL[next]}</button>
             </ActionForm>
-          ) : <p className="o-sub">{g.status === "dispatched" ? "Dispatched. Courier tracking arrives in a later phase." : "Nothing to do now."}</p>}
-          {!held && !["dispatched", "cancelled"].includes(g.status) && o.status !== "cancelled" && (
+          ) : <p className="o-sub">{p.shipment && p.shipment.status !== "booked" ? "With the courier. Record what the courier reports below." : "Nothing to do now."}</p>}
+          {!held && ["stock_reserved", "processing", "packed", "ready_for_dispatch"].includes(g.status) && o.status !== "cancelled" && (
             <details className="o-acts">
               <summary>Report a problem</summary>
               <ActionForm action={orderAction} className="">
@@ -73,6 +77,9 @@ export default async function SupplierParcel({ params }: { params: Promise<{ id:
               <p className="o-sub">The seller is told and decides whether to resume or cancel.</p>
             </details>
           )}
+          <h2 id="c-h" style={{ marginTop: "1.4rem" }}>Courier</h2>
+          <ShipmentPanel groupId={g.id} groupStatus={g.status} shipment={p.shipment} couriers={couriers} waybillHref={`/supplier/orders/${g.id}/waybill`}
+            blocked={held ? "On hold: nothing can be booked until it is resumed." : o.status === "cancelled" ? "Cancelled." : null} />
         </section>
       </div>
     </>

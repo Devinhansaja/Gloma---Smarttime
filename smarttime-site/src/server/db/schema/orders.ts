@@ -27,7 +27,11 @@ export const paymentStatus = pgEnum("payment_status", [
 /** Only cash on delivery is offered; other methods need a provider decision and credentials. */
 export const paymentMethod = pgEnum("payment_method", ["cod"]);
 export const salesChannel = pgEnum("sales_channel", ["marketplace", "shop", "facebook", "whatsapp", "instagram", "tiktok", "phone", "offline"]);
-export const fulfilmentStatus = pgEnum("fulfilment_status", ["pending", "stock_reserved", "processing", "packed", "ready_for_dispatch", "dispatched", "cancelled"]);
+export const fulfilmentStatus = pgEnum("fulfilment_status", [
+  "pending", "stock_reserved", "processing", "packed", "ready_for_dispatch", "dispatched", "cancelled",
+  // Phase 5: the parcel follows its shipment
+  "in_transit", "out_for_delivery", "delivered", "delivery_failed", "returning",
+]);
 export const reservationStatus = pgEnum("reservation_status", ["active", "released", "consumed"]);
 
 export const orders = pgTable("orders", {
@@ -87,6 +91,7 @@ export const fulfilmentGroups = pgTable("fulfilment_groups", {
   packedAt: ts("packed_at"),
   readyAt: ts("ready_at"),
   dispatchedAt: ts("dispatched_at"),
+  deliveredAt: ts("delivered_at"),
   cancelledAt: ts("cancelled_at"),
   updatedAt: updated(),
 }, (t) => [

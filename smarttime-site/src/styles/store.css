@@ -871,3 +871,19 @@
 }
 .o-acts .s-wa { background: var(--good); border: 1px solid var(--good); color: #fff; }
 .o-card .p-table td.num { white-space: nowrap; }
+
+/* Phase 5: couriers, waybills and tracking */
+.o-test { display: inline-block; margin-left: .4rem; padding: .05rem .45rem; border-radius: 6px; background: #fff3cd; color: #7a5200; font-size: .72rem; font-weight: 700; letter-spacing: .02em; }
+.o-events li[data-skipped] { opacity: .6; }
+.waybill__top { display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; border-bottom: 2px solid #000; padding-bottom: 1rem; }
+.waybill__courier { font-weight: 700; font-size: 1rem; }
+.waybill__no { font-size: clamp(1.4rem, 5vw, 2.2rem); font-weight: 700; letter-spacing: .04em; margin: .2rem 0 .4rem; word-break: break-all; }
+.waybill__cod { text-align: right; border: 2px solid #000; border-radius: 8px; padding: .5rem .8rem; }
+.waybill__to { font-size: 1.15rem; line-height: 1.45; }
+.s-trk { margin-top: .8rem; padding: .8rem 1rem; border-radius: 12px; background: var(--paper-2); font-size: .9rem; text-align: left; }
+.s-trk p + p { margin-top: .25rem; }
+.s-trk a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.s-trackform { max-width: 440px; margin: 2.5rem auto 5rem; }
+.s-trackform h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); letter-spacing: -.03em; color: var(--ink); }
+.s-trackform form { display: grid; gap: 1rem; margin-top: 1.4rem; }
+@media (max-width: 560px) { .waybill__top { flex-direction: column; } .waybill__cod { text-align: left; } }

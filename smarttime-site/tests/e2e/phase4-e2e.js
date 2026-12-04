@@ -129,13 +129,19 @@ async function signIn(page, email, password) {
       const parcel = () => sup.locator("article.o-parcel", { hasText: ref });
       await parcel().waitFor();
       expect(!/Rs 4,1|Rs 4,3/.test(await parcel().innerText()), "queue shows a price");
-      for (const [btn, tab] of [["Start picking", "picking"], ["Mark packed", "packed"], ["Ready for dispatch", "ready"], ["Mark dispatched", "dispatched"]]) {
+      for (const [btn, tab] of [["Start picking", "picking"], ["Mark packed", "packed"], ["Ready for dispatch", "ready"]]) {
         await parcel().getByRole("button", { name: btn }).click();
         await parcel().waitFor({ state: "detached", timeout: 15000 });
         await sup.goto(`${BASE}/supplier/orders?tab=${tab}`);
         await parcel().waitFor();
       }
-      await parcel().getByText(/^Dispatched /).waitFor();
+      // Since Phase 5 a parcel is handed over only with a courier booking (the seeded test courier, own number).
+      await parcel().getByRole("link", { name: "Book courier" }).click();
+      await sup.getByRole("button", { name: "Book courier" }).click();
+      await sup.getByRole("button", { name: "Handed to the courier" }).click();
+      await sup.getByText("With the courier.").waitFor({ timeout: 15000 });
+      await sup.goto(`${BASE}/supplier/orders?tab=dispatched`);
+      await parcel().getByText("Dispatched").first().waitFor();
       const slip = await sup.request.get(`${BASE}${await parcel().getByRole("link", { name: "Packing slip" }).getAttribute("href")}`);
       const s = await slip.text();
       expect(slip.ok() && s.includes(ref) && s.includes("Rs 5,450"), "packing slip");

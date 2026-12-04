@@ -11,6 +11,9 @@ import { fmtDateTime, PageHead } from "@/components/admin/ui";
 import { GroupPill, OrderPill, paymentLabel } from "@/components/orders/Pills";
 import OrderActions from "@/components/orders/OrderActions";
 import Events from "@/components/orders/Events";
+import ShipmentPanel, { ShipmentSummary, TrackingHistory } from "@/components/orders/Shipment";
+import { activeProviders } from "@/server/logistics/service";
+import { sandboxCourierEnabled } from "@/server/env";
 
 export const metadata = { title: "Order" };
 
@@ -18,7 +21,10 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const auth = await requirePermission("orders.read_all", "/admin/orders");
   const actor = actorOf(auth);
-  const d = await adminOrder(await getDb(), actor, id).catch((e) => { if (e instanceof AccessDenied) notFound(); throw e; });
+  const db = await getDb();
+  const d = await adminOrder(db, actor, id).catch((e) => { if (e instanceof AccessDenied) notFound(); throw e; });
+  const support = staffCan(actor.grants, "orders.support");
+  const couriers = support ? (await activeProviders(db)).map((c) => ({ id: c.id, name: c.name, kind: c.kind })) : [];
   const { order: o, financials: f } = d;
   const status = o.status as OrderStatus;
   const seller = o.shopId !== null;
@@ -44,12 +50,21 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           </section>
           <section className="o-card" aria-labelledby="p-h">
             <h2 id="p-h">Parcels</h2>
-            {d.groups.map(({ g, supplier }) => (
-              <div key={g.id} className="o-line">
+            {d.groups.map(({ g, supplier }) => {
+              const sh = d.shipments.find((s) => s.groupId === g.id) ?? null;
+              return (
+              <div key={g.id} style={{ display: "grid", gap: ".7rem", paddingBottom: ".8rem", borderBottom: "1px solid var(--rule)" }}>
+              <div className="o-line">
                 <span>Parcel {g.number}: {supplier}<span className="o-sub">Collect {formatLkr(g.codAmountCents)}{g.dueBy ? ` · dispatch by ${fmtDateTime(g.dueBy)}` : ""}{d.reservations.some((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id) ? ` · from ${[...new Set(d.reservations.filter((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id).map((r) => r.warehouse))].join(", ")}` : ""}</span></span>
                 <GroupPill status={g.status} />
               </div>
-            ))}
+              {support ? (
+                <ShipmentPanel groupId={g.id} groupStatus={g.status} shipment={sh} couriers={couriers} sandbox={sandboxCourierEnabled()}
+                  blocked={status === "on_hold" ? "On hold." : status === "cancelled" ? "Cancelled." : null} />
+              ) : sh && <><ShipmentSummary s={sh} />{sh.status !== "booked" && <TrackingHistory s={sh} />}</>}
+              </div>
+              );
+            })}
           </section>
           <section className="o-card" aria-labelledby="c-h">
             <h2 id="c-h">Customer</h2>
@@ -64,7 +79,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           <section className="o-card" aria-labelledby="e-h"><h2 id="e-h">History</h2><Events events={d.events} /></section>
         </div>
         <div style={{ display: "grid", gap: "1.2rem", alignSelf: "start" }}>
-          {staffCan(actor.grants, "orders.support") && (
+          {support && (
             <section className="o-card" aria-labelledby="a-h"><h2 id="a-h">Actions</h2>
               <OrderActions orderId={o.id} status={status} groups={d.groups.map((g) => g.g.status as GroupStatus)} btn="p-btn p-btn--sm" />
             </section>

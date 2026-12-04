@@ -29,3 +29,5 @@ export const sellerAutoApprove = () => (process.env.SELLER_AUTO_APPROVE ?? (proc
 
 /** Development tools such as the email outbox viewer. Never on in production unless explicitly enabled. */
 export const devToolsEnabled = () => process.env.NODE_ENV !== "production" || process.env.ENABLE_DEV_TOOLS === "true";
+/** The test courier (generated waybill numbers, simulated tracking) is never offered in production unless switched on for a test deployment. */
+export const sandboxCourierEnabled = () => process.env.NODE_ENV !== "production" || process.env.ENABLE_SANDBOX_COURIER === "true";

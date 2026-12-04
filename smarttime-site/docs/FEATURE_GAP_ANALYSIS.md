@@ -45,8 +45,8 @@ Legend: **None** = nothing exists · **UI only** = screens exist on sample data 
 | 18 | Inventory engine (movements, reservations, no overselling) | None | Stock movements, transactional reservation, locking | 4 |
 | 19 | Order state machine + event history, multi-supplier split | UI only (4 fixed statuses) | Strict transitions, fulfilment groups | 4 |
 | 20 | Fulfilment (pick, pack, slip, dispatch) | None | Supplier queues + documents | 4–5 |
-| 21 | Courier adapters, waybills, tracking, COD reports | None | Adapter interface, manual + CSV + sandbox adapters | 5 |
-| 22 | Public order tracking `/track` | None | Reference + phone verification | 5 |
+| 21 | Courier adapters, waybills, tracking, COD reports | Partial (Phase 5) | Done: adapter interface, manual + CSV + sandbox. Left: real courier APIs (need official documentation and credentials from the owner), waybill barcodes, COD collection and courier settlement reports (Phase 6), return shipments (Phase 7) | 5–7 |
+| 22 | Public order tracking `/track` | Done (Phase 5) | Customer SMS / WhatsApp updates need a provider (not configured) | 5 / creds |
 | 23 | Payments (COD first, gateways later, webhooks) | UI only | Payment model, idempotent signed webhooks | 6 |
 | 24 | Double-entry ledger, seller wallet | None | Accounts, transactions, entries, derived balances | 6 |
 | 25 | Settlements, payouts, approvals, bank export | UI only | Requests, batches, maker-checker approval | 6 |
@@ -89,3 +89,5 @@ The landing page, branding, footage, GSAP motion, the Ledger store design and it
 11. Delivery figures (Phase 4): today one courier cost per parcel (taken off the seller's estimated earnings) and one delivery charge per order paid by the customer. Real amounts, per-district rates, and who keeps the customer's delivery charge (now: added to the seller's earnings) need a decision. The development database uses Rs 350 / Rs 0 as labelled test values.
 12. Cart (Phase 4): the plan said "server cart"; the cart stays in the browser and the server checks and re-prices it on the checkout page and again when placing. A saved server cart (across devices, for signed-in customers) can be added if wanted.
 13. Storefront orders (Phase 4) reserve stock only when the seller confirms them after calling the customer, so a busy product can run out between ordering and confirming (the order then shows "Out of stock"). Reserving at placement instead would hold stock for orders that are never confirmed. Manual orders reserve at once.
+14. Couriers (Phase 5): which courier companies Smarttime works with, their rates and contracts, and whether any offers an official API, are the owner's decision. Until then couriers are added by staff as manual couriers and updated by hand or from their CSV reports. Real couriers' names are not added to the code or seed.
+15. Failed deliveries (Phase 5): how many attempts before a parcel is sent back, and who pays the return courier cost, need a policy (today any number of attempts is recorded and "returning" is set by hand or by the courier's report).

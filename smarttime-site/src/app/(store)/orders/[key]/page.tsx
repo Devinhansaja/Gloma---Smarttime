@@ -6,6 +6,7 @@ import { getDb } from "@/server/db/client";
 import { customerOrders } from "@/server/orders/service";
 import { customerStep, ORDER_LABEL } from "@/server/orders/machine";
 import { formatLkr } from "@/server/lib/money";
+import { SHIPMENT_LABEL } from "@/server/logistics/shipping";
 
 // The address holds the customer's private key: never indexed, never sent to other sites as a referrer.
 export const metadata: Metadata = { title: "Your order", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -28,13 +29,15 @@ export default async function CustomerOrder({ params }: { params: Promise<{ key:
         <p className="s-label">Thank you, {list[0].customerName.split(" ")[0]}</p>
         <h1>{list.length === 1 ? `Order ${list[0].reference}` : `${list.length} orders placed`}</h1>
         <p className="s-order__lead">
-          Pay <b>{formatLkr(total)}</b> in cash when it arrives. Keep this page: bookmark it to check on your order.
+          {list.every((o) => o.status === "delivered")
+            ? <>Delivered. You paid <b>{formatLkr(total)}</b> in cash on delivery.</>
+            : <>Pay <b>{formatLkr(total)}</b> in cash when it arrives. Keep this page: bookmark it to check on your order.</>}
           {list.some((o) => o.status === "pending_confirmation") && " The seller may call you on the number ending " + list[0].phoneEnd + " to confirm."}
         </p>
 
         {list.map((o) => {
           const step = customerStep(o.status);
-          const closed = o.status === "cancelled";
+          const closed = o.status === "cancelled" || o.status === "returning";
           return (
             <section key={o.reference} className="s-order__card" aria-labelledby={`o-${o.reference}`}>
               <div className="s-order__head">
@@ -56,6 +59,14 @@ export default async function CustomerOrder({ params }: { params: Promise<{ key:
                 <li><span>Delivery</span><span className="mono">{o.deliveryChargeCents ? formatLkr(o.deliveryChargeCents) : "No charge"}</span></li>
                 <li className="total"><span>Cash on delivery</span><span className="mono">{formatLkr(o.totalCents)}</span></li>
               </ul>
+              {o.shipments.filter((s) => s.trackingNumber).map((s, i) => (
+                <div key={i} className="s-trk">
+                  <p><b>{o.shipments.length > 1 ? `Parcel ${i + 1}: ` : ""}{s.courier}</b> · waybill <span className="mono">{s.link ? <a href={s.link} target="_blank" rel="noopener noreferrer">{s.trackingNumber}</a> : s.trackingNumber}</span></p>
+                  {s.last && <p>{SHIPMENT_LABEL[s.last.status]}{s.last.location ? `, ${s.last.location}` : ""} · {when(s.last.at)}</p>}
+                  {s.status === "failed_attempt" && <p>The courier couldn&apos;t deliver it. They will usually try again; keep your phone on, or contact the seller.</p>}
+                </div>
+              ))}
+              {o.status === "delivered" && <p className="s-fine" style={{ textAlign: "left" }}>Something wrong with your order? Contact the seller. Returns are arranged through them.</p>}
               <p className="s-order__to"><b>Delivering to</b> {o.customerName}, {o.city}, {o.district}</p>
               {o.seller && (o.seller.whatsapp || o.seller.phone || o.seller.email) && (
                 <p className="s-order__help">Questions? Contact {o.seller.name}:{" "}
@@ -67,7 +78,7 @@ export default async function CustomerOrder({ params }: { params: Promise<{ key:
             </section>
           );
         })}
-        <p className="s-fine">Delivery tracking with the courier&apos;s number will appear here once courier services are connected.</p>
+        <p className="s-fine">The courier&apos;s waybill number appears here once your parcel is handed over.</p>
         <Link className="s-btn s-btn--line" href="/shop" style={{ marginTop: "1.2rem" }}>Keep shopping</Link>
       </div>
     </div>

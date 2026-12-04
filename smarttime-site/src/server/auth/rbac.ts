@@ -23,7 +23,7 @@ export const SHOP_ROLES: readonly Role[] = ["seller"];
 
 export const PERMISSIONS = [
   // platform administration
-  "admin.access", "users.read", "users.manage", "roles.manage", "settings.manage", "audit.read",
+  "admin.access", "users.read", "users.manage", "roles.manage", "settings.manage", "audit.read", "couriers.manage",
   "suppliers.review", "sellers.review", "products.review", "categories.manage", "pricing.manage",
   // finance
   "finance.read", "finance.reconcile", "payouts.approve", "payouts.execute", "commissions.manage",

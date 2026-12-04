@@ -35,3 +35,16 @@ export function csvRecords(text: string): { header: string[]; records: Record<st
   const header = head.map((h) => h.trim().toLowerCase().replace(/\s+/g, "_"));
   return { header, records: rest.map((r) => Object.fromEntries(header.map((h, i) => [h, (r[i] ?? "").trim()]))) };
 }
+
+/**
+ * Writes CSV (RFC 4180, CRLF, UTF-8 with a byte-order mark so Excel reads Sinhala and Tamil). A cell that starts with
+ * = + - @ or a tab / carriage return gets a leading apostrophe, so a spreadsheet never runs it as a formula.
+ */
+export function toCsv(rows: readonly (readonly (string | number | null | undefined)[])[]): string {
+  const cell = (v: string | number | null | undefined) => {
+    let s = v == null ? "" : String(v);
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) || s !== s.trim() ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}

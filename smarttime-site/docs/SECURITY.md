@@ -61,9 +61,18 @@ Stock changes are a single guarded UPDATE plus an append-only `stock_movements` 
 - **History.** `order_events` is append-only (database trigger). Delivery figure changes are audited.
 - **Abuse.** Checkout: 20 orders per hour per network; cart quotes: 120 per hour.
 
+## Logistics (Phase 5)
+
+- **No invented integrations.** No courier API is called and no credentials are stored. The sandbox courier makes up `SBX` numbers locally, is labelled as a test everywhere, and is refused in production unless `ENABLE_SANDBOX_COURIER=true`.
+- **`/track`.** Needs both the order number and the phone number given when ordering; every failure gives the same message, so the form can't be used to find out which order numbers exist. 20 tries per hour per network and 5 per order number. A match only redirects to the customer's existing private page.
+- **What customers see.** Courier, waybill, latest status, place and time, and delivery. No costs, margins, courier notes, who recorded what, or internal history (checked by tests on the page and React payload).
+- **Pickup lists** hold customer names, phones and addresses: suppliers get only their own parcels, staff need `orders.support`; both routes check two-step and log each download. Cells starting with `= + - @` are escaped so a spreadsheet can't run them as formulas.
+- **Tracking history** (`courier_events`) is append-only by database trigger. CSV import is staff only, checked in full before anything is written, and capped at 1 MB / 2,000 rows.
+- **Scope.** Suppliers book and update only their own organisation's parcels; sellers can read their orders' tracking but not change it.
+
 ## Audit
 
-`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. Phase 3 adds pricing rules set and ended, listings added, changed (with old and new prices) and removed, and shop settings and image changes. Phase 4 adds delivery figure changes; order changes are in the append-only `order_events` history. A database trigger blocks UPDATE, DELETE and TRUNCATE.
+`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. Phase 3 adds pricing rules set and ended, listings added, changed (with old and new prices) and removed, and shop settings and image changes. Phase 4 adds delivery figure changes. Phase 5 adds couriers added and switched on / off, bookings and cancellations, tracking imports and pickup-list downloads; order changes are in the append-only `order_events` history. A database trigger blocks UPDATE, DELETE and TRUNCATE.
 
 ## Secrets
 

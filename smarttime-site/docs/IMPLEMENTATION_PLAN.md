@@ -42,7 +42,7 @@ Seller onboarding with approval, pricing engine (configurable fixed/% rules, Sma
 ### Phase 4: orders ← done (see IMPLEMENTATION_STATUS.md; the cart stays in the browser and is checked by the server, see FEATURE_GAP_ANALYSIS.md §5)
 Server cart, idempotent checkout, manual orders, order state machine with event history, transactional stock reservation, fulfilment groups per supplier, supplier picking/packing queues.
 
-### Phase 5: logistics
+### Phase 5: logistics ← done (see IMPLEMENTATION_STATUS.md; no courier API is connected: manual and CSV workflow plus a sandbox courier)
 Courier adapter interface (manual, CSV, sandbox), shipments, waybills, tracking events, `/track`, delivery confirmation, failed delivery.
 
 ### Phase 6: finance

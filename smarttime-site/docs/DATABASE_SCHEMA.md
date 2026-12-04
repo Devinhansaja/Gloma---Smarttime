@@ -15,6 +15,8 @@ Conventions: UUID primary keys (`gen_random_uuid()`), `timestamptz` in UTC (show
 | `0004_marketplace.sql` | Phase 3 tables and columns below. Adds `products.slug` as nullable, fills it from the name and id, then makes it NOT NULL, so existing rows migrate safely |
 | `0005_orders.sql` | Phase 4 tables and enums below; adds `dispatch` to `movement_reason` |
 | `0006_order_history.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `order_events` |
+| `0007_logistics.sql` | Phase 5 tables and enums below; adds in_transit, out_for_delivery, delivered, delivery_failed and returning to `fulfilment_status`, and `fulfilment_groups.delivered_at` |
+| `0008_tracking_history.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `courier_events` |
 
 ## Tables (Phase 1)
 
@@ -76,10 +78,18 @@ Smart Price, the lowest allowed price and availability are computed when read, n
 | `order_events` | Immutable history | bigserial id; order, kind, from / to status, actor, note, time. Append-only (trigger in `0006`) |
 | `platform_settings` | Key → JSON value set by staff | `delivery.cost_cents`, `delivery.customer_charge_cents`; who changed it and when (also audited) |
 
+## Tables (Phase 5)
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `courier_providers` | Couriers parcels are booked with | `code` unique `^[a-z0-9][a-z0-9-]{1,39}$`; `kind` ∈ manual, sandbox; `tracking_url` `^https://[^[:space:]]+$` containing `{tracking}`; `active`. No credentials |
+| `shipments` | One booking of a parcel with a courier | `tracking_number` `^[A-Z0-9][A-Z0-9-]{3,39}$`; `status` ∈ booked, dispatched, in_transit, out_for_delivery, delivered, failed_attempt, returning, cancelled; one non-cancelled shipment per parcel and one non-cancelled waybill number per courier (partial unique indexes); `cancelled_at` set exactly when cancelled; COD amount, failed attempts, received by, a time per step, `last_event_at` |
+| `courier_events` | Immutable tracking history | bigserial id; shipment, status, time it happened, location, note, source (manual, csv, sandbox, system), `applied` (false when late or not fitting), actor. Unique (shipment, `dedupe_key`) so a repeated report adds nothing. Append-only (trigger in `0008`) |
+
 ## Roles
 
 `super_admin`, `platform_admin`, `finance_officer`, `support_officer` (staff), `supplier_owner`, `supplier_staff`, `warehouse_operator` (scoped to an organisation), `seller` (scoped to a shop), `customer`, `courier_operator`.
 
 ## Coming in later phases
 
-Shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.
+Ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.

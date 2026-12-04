@@ -12,8 +12,8 @@ import { createHmac, randomInt } from "node:crypto";
 import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/open";
 import {
-  fulfilmentGroups, inventoryBalances, orderEvents, orderFinancials, orderItems, orders, organizations, platformSettings, productVariants, products,
-  shops, stockMovements, stockReservations, userRoles, users, warehouses,
+  courierEvents, courierProviders, fulfilmentGroups, inventoryBalances, orderEvents, orderFinancials, orderItems, orders, organizations, platformSettings, productVariants, products,
+  shipments, shops, stockMovements, stockReservations, userRoles, users, warehouses,
 } from "../db/schema";
 import { audit, queueEmail, type Ctx } from "../auth/service";
 import { BusinessError, need, needOrg, type Actor } from "../auth/actor";
@@ -26,8 +26,10 @@ import { marketplaceCatalogue, shopCatalogue, type Sellable, type SellableVarian
 import { orderFigures } from "./figures";
 import { aggregate, anyDispatched, canOrder, GROUP_STEP, type Channel, type GroupAction, type GroupStatus, type OrderStatus } from "./machine";
 import type { CustomerInput } from "./validation";
+import { orderShipments } from "../logistics/views";
+import { trackingLink } from "../logistics/shipping";
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Order = typeof orders.$inferSelect;
 const MAX_LINES = 20, MAX_QTY = 20;
 
@@ -343,7 +345,7 @@ function mayAct(actor: Actor, o: Pick<Order, "shopId">, mode: Mode) {
   return staff || (o.shopId !== null && canAccessShop(actor.grants, o.shopId, "seller.orders.manage"));
 }
 
-async function locked(tx: Tx, orderId: string) {
+export async function locked(tx: Tx, orderId: string) {
   const [o] = await tx.select().from(orders).where(eq(orders.id, orderId)).for("update");
   if (!o) throw new BusinessError("Order not found.", "not_found");
   return o;
@@ -361,8 +363,22 @@ const supplierOf = async (db: Db | Tx, actor: Actor, orderId: string) => {
   return gs.some((g) => canAccessOrg(actor.grants, g.org, "supplier.orders.fulfil"));
 };
 
-const groupStatuses = async (tx: Tx, orderId: string) =>
+export const groupStatuses = async (tx: Tx, orderId: string) =>
   (await tx.select({ s: fulfilmentGroups.status }).from(fulfilmentGroups).where(eq(fulfilmentGroups.orderId, orderId))).map((g) => g.s as GroupStatus);
+
+/**
+ * Brings the order's status in line with its parcels (and, for cash on delivery, marks the cash as collected by the
+ * courier once every parcel is delivered). Call inside the transaction that changed a parcel, with the order locked.
+ */
+export async function syncOrder(tx: Tx, o: Order, actorUserId: string | null, now: Date) {
+  const next = aggregate(await groupStatuses(tx, o.id));
+  if (next === o.status) return next;
+  const paid = next === "delivered" && o.paymentMethod === "cod" && o.paymentStatus === "cod_awaiting_collection";
+  await tx.update(orders).set({ status: next, updatedAt: now, ...(paid ? { paymentStatus: "cod_collected" as const } : {}) }).where(eq(orders.id, o.id));
+  await tx.insert(orderEvents).values({ orderId: o.id, type: "status_changed", fromStatus: o.status, toStatus: next, actorUserId });
+  if (paid) await tx.insert(orderEvents).values({ orderId: o.id, type: "payment_status_changed", fromStatus: o.paymentStatus, toStatus: "cod_collected", actorUserId, note: "Cash collected by the courier. Smarttime reconciles it when the courier pays it over." });
+  return next;
+}
 
 // ---------------------------------------------------------------- order actions (seller or staff)
 
@@ -447,7 +463,11 @@ export async function resumeOrder(db: Db, actor: Actor, orderId: string, ctx: Ct
 
 const STAMP: Record<GroupAction, "pickingAt" | "packedAt" | "readyAt" | "dispatchedAt"> = { start_picking: "pickingAt", pack: "packedAt", ready: "readyAt", dispatch: "dispatchedAt" };
 
-/** Moves one parcel one step: start picking → packed → ready for dispatch → dispatched. */
+/**
+ * Moves one parcel one step: start picking → packed → ready for dispatch → dispatched. Dispatch means "handed to the
+ * courier": it needs a courier booking (see logistics/service bookShipment), marks that shipment dispatched and takes
+ * the stock off, all in the same transaction.
+ */
 export async function advanceGroup(db: Db, actor: Actor, groupId: string, action: GroupAction, ctx: Ctx) {
   if (!/^[0-9a-f-]{36}$/.test(groupId) || !GROUP_STEP[action]) throw new AccessDenied();
   const [g] = await db.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.id, groupId));
@@ -462,21 +482,30 @@ export async function advanceGroup(db: Db, actor: Actor, groupId: string, action
     const [moved] = await tx.update(fulfilmentGroups).set({ status: step.to, [STAMP[action]]: now, updatedAt: now })
       .where(and(eq(fulfilmentGroups.id, g.id), eq(fulfilmentGroups.status, step.from))).returning();
     if (!moved) throw new BusinessError("This parcel has already moved on. Refresh the page.", "stale");
-    if (action === "dispatch") await consume(tx, g.id, o.reference, actor.userId, now);
-    await tx.insert(orderEvents).values({ orderId: o.id, groupId: g.id, type: `parcel_${step.to}`, fromStatus: step.from, toStatus: step.to, actorUserId: actor.userId, metadata: { parcel: g.number } });
-    const next = aggregate(await groupStatuses(tx, o.id));
-    if (next !== o.status) {
-      await tx.update(orders).set({ status: next, updatedAt: now }).where(eq(orders.id, o.id));
-      await tx.insert(orderEvents).values({ orderId: o.id, type: "status_changed", fromStatus: o.status, toStatus: next, actorUserId: actor.userId });
+    let sent: { courier: string; tracking: string } | null = null;
+    if (action === "dispatch") {
+      const [sh] = await tx.select({ s: shipments, courier: courierProviders.name }).from(shipments).innerJoin(courierProviders, eq(courierProviders.id, shipments.providerId))
+        .where(and(eq(shipments.groupId, g.id), eq(shipments.status, "booked"))).for("update");
+      if (!sh) throw new BusinessError("Book a courier for this parcel first, and put the waybill on it.", "no_booking");
+      await tx.update(shipments).set({ status: "dispatched", dispatchedAt: now, lastEventAt: now, updatedAt: now }).where(eq(shipments.id, sh.s.id));
+      await tx.insert(courierEvents).values({ shipmentId: sh.s.id, status: "dispatched", occurredAt: now, source: "system", dedupeKey: "dispatched", applied: true, actorUserId: actor.userId });
+      await consume(tx, g.id, o.reference, actor.userId, now);
+      sent = { courier: sh.courier, tracking: sh.s.trackingNumber };
     }
-    return o.reference;
+    await tx.insert(orderEvents).values({ orderId: o.id, groupId: g.id, type: `parcel_${step.to}`, fromStatus: step.from, toStatus: step.to, actorUserId: actor.userId, metadata: { parcel: g.number, ...(sent ?? {}) } });
+    await syncOrder(tx, o, actor.userId, now);
+    return { ref: o.reference, shopId: o.shopId, sent };
   });
-  await audit(db, ctx, `fulfilment.${action}`, { actor: actor.userId, targetType: "fulfilment_group", targetId: g.id, metadata: { reference: ref } });
+  await audit(db, ctx, `fulfilment.${action}`, { actor: actor.userId, targetType: "fulfilment_group", targetId: g.id, metadata: { reference: ref.ref } });
+  if (ref.sent && ref.shopId) {
+    await notifyShop(db, ref.shopId, `Order ${ref.ref} is on its way`, `Parcel ${g.number} of order ${ref.ref} was handed to ${ref.sent.courier}, waybill ${ref.sent.tracking}.
+The customer's order page shows the tracking.`, "order_dispatched_seller");
+  }
 }
 
 // ---------------------------------------------------------------- notifications (dev outbox until an email provider is configured)
 
-async function notifyShop(db: Db, shopId: string, subject: string, body: string, template: string) {
+export async function notifyShop(db: Db, shopId: string, subject: string, body: string, template: string) {
   const [s] = await db.select({ email: users.email }).from(shops).innerJoin(users, eq(users.id, shops.ownerUserId)).where(eq(shops.id, shopId));
   if (s) await queueEmail(db, { to: s.email, subject, body, template });
 }
@@ -494,11 +523,13 @@ async function notifySuppliers(db: Db, orderId: string) {
 
 // ---------------------------------------------------------------- reading
 
-export type OrderTab = "confirm" | "active" | "dispatched" | "cancelled" | "all";
+export type OrderTab = "confirm" | "active" | "dispatched" | "problems" | "delivered" | "cancelled" | "all";
 const TAB_STATUSES: Record<Exclude<OrderTab, "all">, OrderStatus[]> = {
   confirm: ["pending_confirmation", "out_of_stock"],
   active: ["stock_reserved", "processing", "packed", "ready_for_dispatch", "on_hold"],
-  dispatched: ["dispatched", "in_transit", "out_for_delivery", "delivered", "completed"],
+  dispatched: ["dispatched", "in_transit", "out_for_delivery"],
+  problems: ["delivery_failed", "returning"],
+  delivered: ["delivered", "completed"],
   cancelled: ["cancelled"],
 };
 
@@ -522,7 +553,10 @@ async function listOrders(db: Db, where: SQL[], tab: OrderTab, limit: number) {
 async function tabCounts(db: Db, where: SQL[]) {
   const rows = await db.select({ status: orders.status, n: sql<number>`count(*)::int` }).from(orders).where(and(...where)).groupBy(orders.status);
   const sum = (ss: OrderStatus[]) => rows.filter((r) => ss.includes(r.status as OrderStatus)).reduce((s, r) => s + r.n, 0);
-  return { confirm: sum(TAB_STATUSES.confirm), active: sum(TAB_STATUSES.active), dispatched: sum(TAB_STATUSES.dispatched), cancelled: sum(TAB_STATUSES.cancelled), all: rows.reduce((s, r) => s + r.n, 0) };
+  return {
+    confirm: sum(TAB_STATUSES.confirm), active: sum(TAB_STATUSES.active), dispatched: sum(TAB_STATUSES.dispatched), problems: sum(TAB_STATUSES.problems),
+    delivered: sum(TAB_STATUSES.delivered), cancelled: sum(TAB_STATUSES.cancelled), all: rows.reduce((s, r) => s + r.n, 0),
+  };
 }
 
 export async function sellerOrders(db: Db, actor: Actor, shopId: string, f: { tab?: OrderTab; q?: string } = {}) {
@@ -544,7 +578,7 @@ export async function adminOrders(db: Db, actor: Actor, f: { tab?: OrderTab; q?:
 }
 
 async function loadOrder(db: Db, o: Order) {
-  const [items, groups, f, events, shop, reservations] = await Promise.all([
+  const [items, groups, f, events, shop, reservations, shipped] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, o.id)).orderBy(asc(orderItems.createdAt)),
     db.select({ g: fulfilmentGroups, supplier: organizations.name }).from(fulfilmentGroups).innerJoin(organizations, eq(organizations.id, fulfilmentGroups.organizationId))
       .where(eq(fulfilmentGroups.orderId, o.id)).orderBy(asc(fulfilmentGroups.number)),
@@ -553,8 +587,9 @@ async function loadOrder(db: Db, o: Order) {
     o.shopId ? db.select().from(shops).where(eq(shops.id, o.shopId)).then((r) => r[0] ?? null) : Promise.resolve(null),
     db.select({ r: stockReservations, warehouse: warehouses.code }).from(stockReservations).innerJoin(orderItems, eq(orderItems.id, stockReservations.orderItemId))
       .innerJoin(warehouses, eq(warehouses.id, stockReservations.warehouseId)).where(eq(orderItems.orderId, o.id)),
+    orderShipments(db, o.id),
   ]);
-  return { order: o, items, groups, financials: f, events, shop, reservations };
+  return { order: o, items, groups, financials: f, events, shop, reservations, shipments: shipped };
 }
 export type OrderDetail = Awaited<ReturnType<typeof loadOrder>>;
 
@@ -564,7 +599,7 @@ export async function sellerOrder(db: Db, actor: Actor, orderId: string) {
   if (!o.shopId || !canAccessShop(actor.grants, o.shopId, "seller.orders.manage")) throw new AccessDenied();
   const d = await loadOrder(db, o);
   return {
-    order: d.order, shop: d.shop, groups: d.groups.map((x) => ({ number: x.g.number, status: x.g.status, dispatchedAt: x.g.dispatchedAt, dueBy: x.g.dueBy })),
+    order: d.order, shop: d.shop, groups: d.groups.map((x) => ({ number: x.g.number, status: x.g.status, dispatchedAt: x.g.dispatchedAt, dueBy: x.g.dueBy, shipment: d.shipments.find((s) => s.groupId === x.g.id) ?? null })),
     events: d.events,
     items: d.items.map((i) => ({ id: i.id, name: i.productName, option: i.optionLabel, sku: i.sku, qty: i.qty, unitPriceCents: i.unitPriceCents, unitSmartCents: i.unitSmartCents })),
     money: {
@@ -582,7 +617,10 @@ export async function adminOrder(db: Db, actor: Actor, orderId: string) {
 }
 
 export type QueueTab = "to_pick" | "picking" | "packed" | "ready" | "dispatched";
-const QUEUE: Record<QueueTab, GroupStatus> = { to_pick: "stock_reserved", picking: "processing", packed: "packed", ready: "ready_for_dispatch", dispatched: "dispatched" };
+const QUEUE: Record<QueueTab, GroupStatus[]> = {
+  to_pick: ["stock_reserved"], picking: ["processing"], packed: ["packed"], ready: ["ready_for_dispatch"],
+  dispatched: ["dispatched", "in_transit", "out_for_delivery", "delivered", "delivery_failed", "returning"],
+};
 
 /** A supplier's picking, packing and dispatch queues. Only their own parcels; no seller prices or earnings. */
 export async function supplierQueue(db: Db, actor: Actor, organizationId: string, tab: QueueTab = "to_pick") {
@@ -591,21 +629,23 @@ export async function supplierQueue(db: Db, actor: Actor, organizationId: string
     .where(eq(fulfilmentGroups.organizationId, organizationId)).groupBy(fulfilmentGroups.status);
   const groups = await db.select({ g: fulfilmentGroups, ref: orders.reference, orderStatus: orders.status, holdReason: orders.holdReason, placedAt: orders.placedAt, city: orders.city, district: orders.district })
     .from(fulfilmentGroups).innerJoin(orders, eq(orders.id, fulfilmentGroups.orderId))
-    .where(and(eq(fulfilmentGroups.organizationId, organizationId), eq(fulfilmentGroups.status, QUEUE[tab])))
+    .where(and(eq(fulfilmentGroups.organizationId, organizationId), inArray(fulfilmentGroups.status, QUEUE[tab])))
     .orderBy(tab === "dispatched" ? desc(fulfilmentGroups.dispatchedAt) : asc(sql`coalesce(${fulfilmentGroups.dueBy}, ${fulfilmentGroups.reservedAt})`))
     .limit(tab === "dispatched" ? 50 : 300);
   const ids = groups.map((x) => x.g.id);
-  const [items, res] = ids.length ? await Promise.all([
+  const [items, res, booked] = ids.length ? await Promise.all([
     db.select({ id: orderItems.id, groupId: orderItems.groupId, name: orderItems.productName, option: orderItems.optionLabel, sku: orderItems.sku, qty: orderItems.qty })
       .from(orderItems).where(inArray(orderItems.groupId, ids)).orderBy(asc(orderItems.sku)),
     db.select({ itemId: stockReservations.orderItemId, qty: stockReservations.qty, warehouse: warehouses.code }).from(stockReservations)
       .innerJoin(orderItems, eq(orderItems.id, stockReservations.orderItemId)).innerJoin(warehouses, eq(warehouses.id, stockReservations.warehouseId))
       .where(inArray(orderItems.groupId, ids)),
-  ]) : [[], []];
-  const n = (s: GroupStatus) => counts.find((c) => c.status === s)?.n ?? 0;
+    db.select({ groupId: shipments.groupId, status: shipments.status, tracking: shipments.trackingNumber, courier: courierProviders.name }).from(shipments)
+      .innerJoin(courierProviders, eq(courierProviders.id, shipments.providerId)).where(and(inArray(shipments.groupId, ids), sql`${shipments.status} <> 'cancelled'`)),
+  ]) : [[], [], []];
+  const n = (t: QueueTab) => counts.filter((c) => QUEUE[t].includes(c.status as GroupStatus)).reduce((a, c) => a + c.n, 0);
   return {
-    counts: { to_pick: n("stock_reserved"), picking: n("processing"), packed: n("packed"), ready: n("ready_for_dispatch"), dispatched: n("dispatched") },
-    groups: groups.map((x) => ({ ...x, items: items.filter((i) => i.groupId === x.g.id).map((i) => ({ ...i, from: res.filter((r) => r.itemId === i.id) })) })),
+    counts: { to_pick: n("to_pick"), picking: n("picking"), packed: n("packed"), ready: n("ready"), dispatched: n("dispatched") },
+    groups: groups.map((x) => ({ ...x, shipment: booked.find((b) => b.groupId === x.g.id) ?? null, items: items.filter((i) => i.groupId === x.g.id).map((i) => ({ ...i, from: res.filter((r) => r.itemId === i.id) })) })),
   };
 }
 
@@ -625,8 +665,9 @@ export async function supplierGroup(db: Db, actor: Actor, groupId: string) {
     o.shopId ? db.select({ name: shops.name, phone: shops.contactPhone }).from(shops).where(eq(shops.id, o.shopId)).then((r) => r[0] ?? null) : Promise.resolve(null),
   ]);
   const parcels = await db.select({ n: sql<number>`count(*)::int` }).from(fulfilmentGroups).where(eq(fulfilmentGroups.orderId, o.id));
+  const shipment = (await orderShipments(db, o.id)).find((s) => s.groupId === g.id) ?? null;
   return {
-    group: g, supplier: org.name, parcels: parcels[0].n, events,
+    group: g, supplier: org.name, parcels: parcels[0].n, events, shipment,
     order: {
       id: o.id, reference: o.reference, status: o.status as OrderStatus, holdReason: o.holdReason, placedAt: o.placedAt, paymentMethod: o.paymentMethod,
       customerName: o.customerName, customerPhone: o.customerPhone, customerPhone2: o.customerPhone2, address: o.address, city: o.city, district: o.district,
@@ -644,11 +685,20 @@ export async function customerOrders(db: Db, key: string) {
   if (!os.length) return [];
   const items = await db.select({ orderId: orderItems.orderId, name: orderItems.productName, option: orderItems.optionLabel, qty: orderItems.qty, unitPriceCents: orderItems.unitPriceCents })
     .from(orderItems).where(inArray(orderItems.orderId, os.map((x) => x.o.id))).orderBy(asc(orderItems.createdAt));
-  return os.map(({ o, ...shop }) => ({
+  const shipped = await Promise.all(os.map((x) => orderShipments(db, x.o.id)));
+  return os.map(({ o, ...shop }, n) => ({
     reference: o.reference, status: o.status as OrderStatus, placedAt: o.placedAt, totalCents: o.totalCents, itemsCents: o.itemsCents, deliveryChargeCents: o.deliveryChargeCents,
     paymentMethod: o.paymentMethod, customerName: o.customerName, city: o.city, district: o.district, phoneEnd: o.customerPhone.slice(-3),
     seller: shop.shopName ? { name: shop.shopName, handle: shop.shopHandle!, phone: shop.shopPhone, whatsapp: shop.shopWhatsapp, email: shop.shopEmail } : null,
     items: items.filter((i) => i.orderId === o.id).map(({ orderId: _, ...i }) => i),
+    // Courier, waybill and the courier's own updates; never who booked it, notes from staff, or the recipient's name.
+    shipments: shipped[n].map((s) => {
+      const last = [...s.events].reverse().find((e) => e.applied && e.status !== "booked");
+      return {
+        courier: s.courier, trackingNumber: s.status === "booked" ? null : s.trackingNumber, link: s.status === "booked" ? null : trackingLink(s.trackingUrl, s.trackingNumber),
+        status: s.status, deliveredAt: s.deliveredAt, last: last ? { status: last.status, at: last.occurredAt, location: last.location } : null,
+      };
+    }),
   }));
 }
 

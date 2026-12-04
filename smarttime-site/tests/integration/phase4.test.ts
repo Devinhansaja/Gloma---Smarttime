@@ -13,6 +13,7 @@ import * as admin from "@/server/admin/service";
 import * as pricing from "@/server/pricing/service";
 import * as market from "@/server/marketplace/service";
 import * as svc from "@/server/orders/service";
+import * as ship from "@/server/logistics/service";
 import type { CustomerInput } from "@/server/orders/validation";
 
 let db: Db, close: () => Promise<void>;
@@ -78,7 +79,11 @@ beforeAll(async () => {
   ({ actor: sellerB, shop: shopB } = await seller("b@p4.test", "seller-b"));
   ({ actor: sellerC, shop: shopC } = await seller("c-seller@p4.test", "seller-c"));
   await market.addListing(db, sellerB, shopB, watch.id, [{ variantId: watch.variantId, priceCents: LKR(4000) }], ctx);
+  courierId = (await ship.createProvider(db, adminA, { name: "Test Courier", code: "test-courier", trackingUrl: null, phone: null, note: null }, ctx)).id;
 });
+let courierId: string;
+/** Since Phase 5 a parcel is handed over only with a courier booking. */
+const book = (owner: Actor, groupId: string) => ship.bookShipment(db, owner, groupId, { providerId: courierId }, ctx);
 afterAll(async () => close());
 
 describe("delivery settings", () => {
@@ -192,6 +197,8 @@ describe("checkout (acceptance scenario)", () => {
     expect((await orderById(orderId)).status).toBe("packed");
     await svc.advanceGroup(db, ownerA, g.id, "ready", ctx);
     expect((await orderById(orderId)).status).toBe("ready_for_dispatch");
+    await expect(svc.advanceGroup(db, ownerA, g.id, "dispatch", ctx)).rejects.toThrow(/Book a courier/);
+    await book(ownerA, g.id);
     await svc.advanceGroup(db, ownerA, g.id, "dispatch", ctx);
     expect((await orderById(orderId)).status).toBe("dispatched");
     expect(await balance(watch.variantId)).toMatchObject({ onHand: 99, reserved: 0 });
@@ -205,7 +212,7 @@ describe("checkout (acceptance scenario)", () => {
 
   it("keeps a complete, unchangeable history", async () => {
     const types = (await db.select().from(orderEvents).where(eq(orderEvents.orderId, orderId))).map((e) => e.type);
-    expect(types).toEqual(["placed", "confirmed", "stock_reserved", "parcel_processing", "status_changed", "parcel_packed", "status_changed", "parcel_ready_for_dispatch", "status_changed", "parcel_dispatched", "status_changed"]);
+    expect(types).toEqual(["placed", "confirmed", "stock_reserved", "parcel_processing", "status_changed", "parcel_packed", "status_changed", "parcel_ready_for_dispatch", "status_changed", "shipment_booked", "parcel_dispatched", "status_changed"]);
     const blocked = async (q: ReturnType<typeof sql>) => String(((await db.execute(q).catch((e) => e)) as { cause?: Error }).cause?.message);
     expect(await blocked(sql`UPDATE order_events SET note = 'x'`)).toMatch(/append-only/);
     expect(await blocked(sql`DELETE FROM order_events`)).toMatch(/append-only/);
@@ -293,12 +300,15 @@ describe("Smarttime catalogue orders with two suppliers", () => {
 
   it("the order follows its slowest parcel; once one parcel has left it can't be cancelled", async () => {
     const ga = await groupOf(id, orgA);
-    for (const step of ["start_picking", "pack", "ready", "dispatch"] as const) await svc.advanceGroup(db, ownerA, ga.id, step, ctx);
+    for (const step of ["start_picking", "pack", "ready"] as const) await svc.advanceGroup(db, ownerA, ga.id, step, ctx);
+    await book(ownerA, ga.id);
+    await svc.advanceGroup(db, ownerA, ga.id, "dispatch", ctx);
     expect((await orderById(id)).status).toBe("processing");
     await expect(svc.cancelOrder(db, adminA, id, "test", ctx)).rejects.toThrow(/dispatched/);
     const gc = await groupOf(id, orgC);
     for (const step of ["start_picking", "pack", "ready"] as const) await svc.advanceGroup(db, ownerC, gc.id, step, ctx);
     expect((await orderById(id)).status).toBe("ready_for_dispatch");
+    await book(ownerC, gc.id);
     await svc.advanceGroup(db, ownerC, gc.id, "dispatch", ctx);
     expect((await orderById(id)).status).toBe("dispatched");
   });

@@ -10,7 +10,8 @@
  *
  * Also creates (all test data): the 11 categories, warehouse MAIN, the sample catalogue (19 products with their
  * Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the test supplier, a global pricing rule and
- * eight of those products in the test seller's shop, and delivery figures (Rs 350 per parcel, no charge to the customer).
+ * eight of those products in the test seller's shop, delivery figures (Rs 350 per parcel, no charge to the customer) and two
+ * test couriers (a sandbox courier and a manual one; no real courier company).
  * The pricing rule (LKR 200 per unit) is the worked example from the project brief, NOT a real Smarttime margin;
  * real margins must be set by Smarttime in /admin/pricing.
  */
@@ -20,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/open";
 import {
-  categories, listingPrices, organizations, platformSettings, pricingRules, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
+  categories, courierProviders, listingPrices, organizations, platformSettings, pricingRules, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
 } from "../src/server/db/schema";
 import { processProductImage, storage } from "../src/server/lib/files";
 import { applyMovement } from "../src/server/inventory/service";
@@ -109,6 +110,13 @@ async function main() {
   await db.insert(platformSettings).values([
     { key: "delivery.cost_cents", value: 35000 },
     { key: "delivery.customer_charge_cents", value: 0 },
+  ]).onConflictDoNothing();
+
+  // TEST COURIERS ONLY. No real courier company is named or connected: Smarttime adds its real couriers in Admin > Couriers.
+  // The sandbox courier makes up waybill numbers and simulates tracking; it is refused in production.
+  await db.insert(courierProviders).values([
+    { code: "sandbox", name: "Test courier (sandbox)", kind: "sandbox", note: "Development only: generated waybills, simulated tracking.", createdBy: adminId },
+    { code: "manual-test", name: "Manual courier (test)", kind: "manual", trackingUrl: "https://courier.example/track?n={tracking}", note: "Test data: a courier booked by phone, updates typed in or imported from CSV.", createdBy: adminId },
   ]).onConflictDoNothing();
 
   await close();

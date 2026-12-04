@@ -22,6 +22,7 @@ const PAGES = [
   ["shop-empty", "/shop?q=zzzz"],
   ["product", "/shop/earbuds"],
   ["checkout-empty", "/checkout"],
+  ["track", "/track"],
   ["signin", "/signin"],
   ["create-shop", "/create-shop"],
   ["forgot-password", "/forgot-password"],
@@ -97,6 +98,8 @@ const PAGES = [
     await page.waitForTimeout(500);
     await check("order-placed");
     await page.screenshot({ path: path.join(OUT, `${w}-order-placed.png`), fullPage: true });
+    const customerUrl = page.url();
+    const ref = (await page.locator("h2.mono").first().innerText()).trim();
 
     // The seller's view of that order
     await page.goto(BASE + "/seller/orders", { waitUntil: "load" });
@@ -122,7 +125,7 @@ const PAGES = [
       await sp.waitForTimeout(500);
       await sp.screenshot({ path: path.join(OUT, `${w}-${name}.png`), fullPage: true });
     }
-    const parcel = await sp.locator("a.o-ref").first().getAttribute("href").catch(() => null);
+    const parcel = await sp.locator("article.o-parcel", { hasText: ref }).locator("a.o-ref").first().getAttribute("href").catch(() => null);
     if (parcel) {
       for (const [name, url] of [["supplier-parcel", parcel], ["packing-slip", parcel + "/slip"]]) {
         await sp.goto(BASE + url, { waitUntil: "load" });
@@ -131,6 +134,32 @@ const PAGES = [
         report.push({ w, name, overflow, wide: "", errors: "" });
         await sp.screenshot({ path: path.join(OUT, `${w}-${name}.png`), fullPage: true });
       }
+      // Courier booking (the sandbox test courier), its waybill, then handover and what the customer sees
+      await sp.goto(BASE + parcel, { waitUntil: "load" });
+      for (const btn of ["Start picking", "Mark packed"]) {
+        await sp.getByRole("button", { name: btn }).click();
+        await sp.getByRole("button", { name: btn }).waitFor({ state: "detached", timeout: 15000 });
+      }
+      await sp.selectOption("select[name=providerId]", { label: "Test courier (sandbox) (makes up a test number)" });
+      await sp.getByRole("button", { name: "Book courier" }).click();
+      await sp.locator("dd.mono", { hasText: /^SBX\d{10}$/ }).waitFor({ timeout: 15000 });
+      for (const [name, url] of [["supplier-parcel-booked", parcel], ["waybill", parcel + "/waybill"]]) {
+        await sp.goto(BASE + url, { waitUntil: "load" });
+        await sp.waitForTimeout(500);
+        const overflow = await sp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        report.push({ w, name, overflow, wide: "", errors: "" });
+        await sp.screenshot({ path: path.join(OUT, `${w}-${name}.png`), fullPage: true });
+      }
+      await sp.goto(BASE + parcel, { waitUntil: "load" });
+      await sp.getByRole("button", { name: "Ready for dispatch" }).click();
+      await sp.getByRole("button", { name: "Handed to the courier" }).click();
+      await sp.getByText("With the courier.").first().waitFor({ timeout: 15000 });
+      await sp.waitForTimeout(400);
+      await sp.screenshot({ path: path.join(OUT, `${w}-supplier-parcel-sent.png`), fullPage: true });
+      await page.goto(customerUrl, { waitUntil: "load" });
+      await page.waitForTimeout(500);
+      await check("order-on-the-way");
+      await page.screenshot({ path: path.join(OUT, `${w}-order-on-the-way.png`), fullPage: true });
     }
     await sup.close();
 

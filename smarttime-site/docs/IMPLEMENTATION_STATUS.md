@@ -64,7 +64,7 @@ Legend: **Done** (built and tested) · **Partial** · **Not started** · **Block
 | Product fields | Done | Slug, origin, warranty, returns, dispatch days, suggested retail and lowest allowed price per option (editor and CSV import) |
 | Seller's own products | Not started | Removed the old browser-only feature; needs a policy decision (see `FEATURE_GAP_ANALYSIS.md` §5) |
 | Order, payout and invoice pages in the seller hub | Partial | Orders are real since Phase 4; Overview, payouts and invoices are still sample data, labelled |
-| Delivery fees | Not started | Shown as "Calculated when you order"; set in Phase 5 |
+| Delivery fees | Partial | One delivery charge per order and one courier cost per parcel, set by staff (Phase 4); per-district rates are not built |
 
 ## Phase 4: orders (branch `feature/platform-phase-4`)
 
@@ -85,9 +85,35 @@ Legend: **Done** (built and tested) · **Partial** · **Not started** · **Block
 | Delivery figures (`/admin/pricing`) | Done | Courier cost per parcel and the customer's delivery charge per order, stored in `platform_settings`; ordering stays closed until both are set. The development seed sets Rs 350 and Rs 0 as labelled test values from the brief's example, not real figures |
 | Order figures | Done | Snapshotted when placed (prices, Smart Price, supplier price, rule): sales = supplier price + Smarttime margin + retail margin + seller gross margin (database CHECK). Later rule changes don't touch placed orders |
 | Notifications | Partial | New order (seller, supplier) and problem reported (seller) are written to the development outbox only; nothing is sent until a mail provider is configured |
-| Couriers, delivery, payouts | Not started | Phases 5 and 6 |
+| Couriers, delivery | Done in Phase 5 | See below |
+| Payouts | Not started | Phase 6 |
 
-## Phases 5–8
+## Phase 5: logistics (branch `feature/platform-phase-5`)
+
+No courier company's system is connected and no courier API endpoint is used or invented. Couriers work through a manual workflow (waybill numbers typed in, updates typed in or imported from the courier's CSV report) and a clearly labelled sandbox courier for development.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Courier adapter interface (`src/server/logistics/couriers.ts`) | Done | `book()` gives the waybill number; `simulateNext()` only on the sandbox. Two adapters: **manual** (the courier's own waybill number, or Smarttime's `ST-XXXXXXXX-n` for the supplier's own rider) and **sandbox** (`SBX` + 10 digits, simulated in transit → out for delivery → delivered). An API adapter can be added per courier once official documentation and credentials exist |
+| Courier accounts (`/admin/couriers`) | Done | Staff with `couriers.manage` add manual couriers (name, short code, https tracking page with `{tracking}`, phone, note) and switch them on or off; switching off stops new bookings only. No credentials are stored. The seed adds a sandbox courier and a manual test courier, both labelled |
+| Sandbox courier | Done (development) | Refused in production unless `ENABLE_SANDBOX_COURIER=true`; marked "test only" on every screen and "TEST, NOT A REAL COURIER" on the waybill |
+| Shipments and booking | Done | Supplier (or staff with `orders.support`) books a packed or ready parcel; one live shipment per parcel and one waybill number per courier (partial unique indexes); a booking can be cancelled with a reason until handover, then booked again |
+| Waybill (`/supplier/orders/[id]/waybill`) | Done | Printable A6/A4: courier, waybill number, order and parcel, cash to collect, customer address and phone, sender. No barcode yet (needs each courier's barcode format) |
+| Pickup lists (manifests) | Done | CSV per courier of booked parcels not yet handed over: supplier version (own parcels) and staff version (all). Spreadsheet-formula safe; every download audited |
+| Handover | Done | "Handed to the courier" now needs a live booking; it dispatches the parcel, consumes the stock once (Phase 4) and starts the tracking history |
+| Tracking events | Done | `courier_events` is append-only (database trigger). Sources: typed in, courier report (CSV), test courier, Smarttime. Duplicates are ignored; an update older than the latest one (to the minute) or one that doesn't fit the parcel's state is kept in the history but not applied |
+| Tracking updates typed in | Done | In transit, out for delivery, delivered (with who received it), delivery attempt failed (counted), returning; time in Sri Lankan time |
+| Courier CSV import (`/admin/shipments`) | Done | Staff only. Columns `tracking_number, status, occurred_at` (+ `location, note, received_by`); common status words (e.g. "undelivered", "RTS"); times as ISO with offset or `YYYY-MM-DD HH:MM` Sri Lankan time. Every row is checked first: any error and nothing is imported, with row numbers. Up to 2,000 rows and 1 MB. Re-importing the same report changes nothing |
+| Delivery confirmation | Done | Delivered sets the parcel delivered; when every parcel is delivered the order is delivered and its payment status becomes "Cash collected" |
+| Failed delivery | Done | Parcel and order show "Delivery failed"; the seller is asked to call the customer; the next attempt continues from there |
+| Returning to the supplier | Partial | Recorded as a status (order "Coming back"); the return receipt, inspection and refunds are Phase 7 |
+| Order lists | Done | Seller, supplier and admin tabs for on the way, problems (failed / returning) and delivered; admin Shipments page with waiting for pickup, on the way, problems, delivered, search by waybill or order number |
+| `/track` | Done | Order number + the phone number given when ordering (or the second phone). One generic message for every mismatch; 20 tries per hour per network and 5 per order number. A match opens the customer's order page, which shows the courier, waybill (linked to the courier's tracking page when set), latest update and delivery; no costs, no courier notes, no internal history |
+| Notifications | Partial | Seller is told (development outbox) when a parcel is dispatched, delivered, failed or returning. Customers have no message channel yet (SMS not configured); they see updates on their order page |
+| COD collection and courier settlement reports | Not started | Phase 6 (finance) |
+| Return shipments | Not started | Phase 7 |
+
+## Phases 6–8
 
 Not started. See `IMPLEMENTATION_PLAN.md`.
 

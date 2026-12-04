@@ -10,7 +10,8 @@ import { formatLkr } from "@/server/lib/money";
 export const metadata: Metadata = { title: "Orders" };
 
 const TABS: { key: OrderTab; label: string }[] = [
-  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "Dispatched" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
+  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
+  { key: "problems", label: "Delivery problems" }, { key: "delivered", label: "Delivered" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
 ];
 const when = (d: Date) => d.toLocaleString("en-GB", { timeZone: "Asia/Colombo", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 

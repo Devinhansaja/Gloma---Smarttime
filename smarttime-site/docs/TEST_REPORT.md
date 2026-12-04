@@ -1,18 +1,29 @@
 # Test report
 
-Date: 4 Dec 2026 · Branch `feature/platform-phase-4` · Node 24.20, Next.js 16.5.0
+Date: 4 Dec 2026 · Branch `feature/platform-phase-5` · Node 24.20, Next.js 16.5.0
 
 | Suite | Command | Result |
 |---|---|---|
 | Typecheck | `npm run lint` (tsc --noEmit) | Pass |
-| Unit (Phase 1–2 suites + pricing engine, store helpers, slugs, order rules) | `npm test` | 54 / 54 pass (15 order state machine, figures and input) |
-| Integration (services on in-memory PostgreSQL / PGlite) | `npm test` | 82 / 82 pass (13 auth, 22 Phase 2, 24 Phase 3, 23 Phase 4) |
+| Unit (Phase 1–2 suites + pricing engine, store helpers, slugs, order rules, logistics) | `npm test` | 67 / 67 pass (13 logistics) |
+| Integration (services on in-memory PostgreSQL / PGlite) | `npm test` | 107 / 107 pass (13 auth, 22 Phase 2, 24 Phase 3, 23 Phase 4, 25 Phase 5) |
 | End-to-end, Phase 1 | `npm run test:e2e` | 12 / 12 steps pass |
 | End-to-end, Phase 2 | `npm run test:e2e` | 12 / 12 steps pass |
 | End-to-end, Phase 3 (shopper, seller and admin in parallel browser contexts) | `npm run test:e2e` | 12 / 12 steps pass |
-| End-to-end, Phase 4 (shopper, seller, supplier and admin) | `npm run test:e2e` | 10 / 10 steps pass |
-| Store, seller and supplier visual QA (26 pages and states × 1440 px and 390 px, development data; places one test order) | `node scripts/qa-store.js http://localhost:3100 "" 1440,390` | 52 / 52: no horizontal overflow, no console errors |
+| End-to-end, Phase 4 (shopper, seller, supplier and admin; dispatch now books the courier first) | `npm run test:e2e` | 10 / 10 steps pass |
+| End-to-end, Phase 5 (shopper, seller, supplier, admin and a signed-out visitor) | `npm run test:e2e` | 9 / 9 steps pass |
+| Store, seller and supplier visual QA (30 pages and states × 1440 px and 390 px, development data; places, books and hands over one test order) | `node scripts/qa-store.js http://localhost:3100 "" 1440,390` | 60 / 60: no horizontal overflow, no console errors |
 | Production build | `npm run build` | Pass |
+
+## What the Phase 5 tests cover
+
+Unit: allowed tracking moves (skipping ahead is fine, nothing after delivered or returning, a repeat scan changes nothing); courier status words and what is refused ("lost", "dispatched"); time parsing (ISO with offset, Sri Lankan local time, impossible dates refused); waybill tidying and tracking links; the manual and sandbox adapters; order status with delivered, failed and returning parcels; CSV writing and formula escaping.
+
+Integration: couriers (validation, `couriers.manage` only, switched-off couriers can't be booked); booking (packed only, one live booking, duplicate waybill refused, other suppliers refused, cancel and rebook); the sandbox courier refused in production; handover needs a booking and writes the first tracking event; typed updates, the minute rule, late and duplicate updates saving nothing; failed attempts counted and then delivered; order delivered and cash collected; tracking history immutable; what the customer and the seller see; CSV import (row errors import nothing, rows applied in time order, Sri Lankan times, duplicates / late / refused rows kept but not applied, "RTS"); a two-supplier order with the sandbox courier; shipment lists; pickup lists (formula escaping, supplier scope, audit).
+
+End-to-end: a shop order is confirmed, picked and packed · the supplier books the test courier and the waybill has the SBX number, the cash to collect, the customer and the TEST label, and no costs · the supplier's pickup list CSV has the parcel; signed out it redirects to sign-in, a made-up session gets 401 · handover moves it to Sent and the customer sees the waybill · staff simulate an update, then record a failed attempt with a note: the seller sees the warning and the note, the customer sees the failed attempt without the note · a courier report with a bad time and an unknown waybill imports nothing and lists both rows; the good report delivers the parcel; importing it again adds nothing; the order shows cash collected and who received it · `/track` with the wrong phone gives the generic message and keeps what was typed; the right phone (typed differently) opens the order page showing Delivered · staff add a courier (http tracking page refused) and switch it off · no page errors.
+
+Fixed during testing: typed updates that were refused, late or duplicate were saved to the history (now nothing is saved); an update typed for the current minute was refused as late (now compared to the minute); the tracking history put a typed update before a booking made the same minute; the order history showed raw event names for bookings and payment.
 
 ## What the Phase 4 tests cover
 
@@ -73,4 +84,4 @@ Protected-page redirect · 3-step seller registration with live handle check and
 
 All phases: 
 
-PostgreSQL server (only PGlite was available on this machine; the same SQL migrations are used); load and concurrency beyond unique-constraint races; email delivery (no provider); Vercel deployment with a database. Admin order screens are covered by the e2e test but not by the visual QA screenshots (the QA script does not sign in as staff).
+PostgreSQL server (only PGlite was available on this machine; the same SQL migrations are used); load and concurrency beyond unique-constraint races; email delivery (no provider); Vercel deployment with a database. Admin screens are covered by the e2e tests; the visual QA script does not sign in as staff (the Phase 5 e2e can save admin screenshots with `E2E_SHOTS=<folder>`). No real courier was tested: none is connected.

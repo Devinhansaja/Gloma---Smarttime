@@ -58,6 +58,20 @@ All return form state (`ok`, `error`, field `errors`, optional `code`). Services
 
 Service layer: `src/server/orders/service.ts` (`placeCheckout`, `createManualOrder`, `confirmOrder`, `cancelOrder`, `holdOrder`, `resumeOrder`, `advanceGroup`, reads for each portal); pure rules in `machine.ts` and `figures.ts`.
 
+## Phase 5 server actions (`src/server/logistics/actions.ts`)
+
+| Action | Who | What |
+|---|---|---|
+| `bookShipmentAction` | Supplier staff of the parcel's organisation (`supplier.orders.fulfil`) or `orders.support` | `groupId`, `providerId`, optional `trackingNumber` (the courier's waybill number; manual couriers only) |
+| `cancelBookingAction` | Same | `shipmentId`, `reason` (3–300 characters); only before handover |
+| `trackingAction` | Same | `shipmentId`, `status` ∈ in_transit, out_for_delivery, delivered, failed_attempt, returning; `occurredAt` (datetime-local, Sri Lankan time); optional `location`, `receivedBy`, `note`. A late, duplicate or refused update saves nothing and says why |
+| `sandboxAction` | `orders.support`, sandbox enabled, sandbox shipment | `shipmentId`: the test courier's next simulated update |
+| `importTrackingAction` | `orders.support` | `providerId`, `file` (CSV, ≤ 1 MB, ≤ 2,000 rows). Returns `importErrors` (row, message) and imports nothing, or a `summary` (applied, repeat scans, already recorded, late, refused) |
+| `createCourierAction`, `courierActiveAction` | `couriers.manage` | Name, code, tracking page, phone, note; switch on or off |
+| `trackLookupAction` | Anyone | `reference`, `phone`. Redirects to `/orders/[key]` on a match; otherwise one generic error. 20 per hour per network, 5 per order number |
+
+Service layer: `src/server/logistics/service.ts` (`createProvider`, `setProviderActive`, `bookShipment`, `cancelBooking`, `recordTracking`, `sandboxAdvance`, `importTrackingCsv`, `manifestCsv`, `adminShipments`, `waybill`), `views.ts` (`orderShipments`), pure rules in `shipping.ts`, adapters in `couriers.ts`. Handover stays `groupAction` step `dispatch` (now needs a booking).
+
 ## Route handlers
 
 | Route | Access | Response |
@@ -67,6 +81,8 @@ Service layer: `src/server/orders/service.ts` (`placeCheckout`, `createManualOrd
 | `GET /sitemap.xml` | Public | Catalogue, approved shops and their products, from the database |
 | `GET /media/documents/[documentId]` | Owning organisation and `suppliers.review`; 401 signed out, 403 otherwise | Original file as an attachment, `nosniff`; each download audited |
 | `GET /supplier/products/import/template` | Supplier portal | CSV template |
+| `GET /supplier/orders/manifest?provider=` | `supplier.orders.fulfil`, two-step done; own organisation's parcels | Pickup list CSV; audited. Signed out: redirect to sign-in; bad session 401; unknown courier 404 |
+| `GET /admin/shipments/manifest?provider=` | `orders.support`, two-step done | Pickup list CSV for every supplier; audited |
 
 ## Pages
 
@@ -86,6 +102,10 @@ Service layer: `src/server/orders/service.ts` (`placeCheckout`, `createManualOrd
 | `/seller/orders`, `/seller/orders/[id]`, `/seller/orders/new` | `seller.orders.manage`, own shop only |
 | `/supplier/orders` (`?tab=`), `/supplier/orders/[id]`, `/supplier/orders/[id]/slip` | `supplier.orders.fulfil`, own organisation's parcels only |
 | `/admin/orders` (`?tab=`, `q`), `/admin/orders/[id]` | `orders.read_all` (+ two-step); actions need `orders.support` |
+| `/supplier/orders/[id]/waybill` | `supplier.orders.fulfil`, own organisation; parcels with a live booking (404 otherwise) |
+| `/admin/shipments` (`?tab=`, `q`, `courier`) | `orders.read_all` (+ two-step); import and pickup lists need `orders.support` |
+| `/admin/couriers` | `couriers.manage` (+ two-step) |
+| `/track` | Public |
 | `/dev/outbox` | Development only |
 
 ## Service functions (for later API routes)

@@ -33,6 +33,7 @@ Browser ──► Next.js (App Router, React 19)
 | Media routes | `src/app/media/**` | Stream stored files after the same access checks as the pages. |
 | Pricing engine | `src/server/pricing/engine.ts` | Pure integer-cent functions: rule resolution (supplier → category and its parents → global), Smart Price, lowest selling price, seller breakdown. No database, fully unit-tested. |
 | Marketplace | `src/server/marketplace/` | `service.ts` loads sellable products (approved product and supplier, stock, Smart Price) and enforces listing rules; `views.ts` builds the public `StoreItem` without confidential figures; `pages.ts` feeds the store pages. |
+| Logistics | `src/server/logistics/` | `couriers.ts` is the adapter interface (`book`, optional `simulateNext`) with the manual and sandbox adapters; a courier with an official API gets its own adapter later. `shipping.ts` holds the pure tracking rules (allowed moves, status words, time parsing); `service.ts` the transactions (booking, updates, CSV import, pickup lists); `views.ts` reads shipments for the order screens. Shipment changes update the parcel and order status in the same transaction through `syncOrder` in the order service. |
 | RBAC | `src/server/auth/rbac.ts` | Pure functions: role → permissions, tenant scope checks. |
 | Data | `src/server/db` | Drizzle schema, SQL migrations in `drizzle/`. |
 
@@ -45,7 +46,7 @@ Browser ──► Next.js (App Router, React 19)
 
 ## Existing front end
 
-The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; Since Phase 3 the store (`/shop`, `/s/[handle]`) and the seller's Products and My shop pages read the database; the cart keeps a snapshot of what was shown and the server re-prices it at checkout. Since Phase 4 checkout places real cash-on-delivery orders, and seller, supplier and admin order screens read the database (`src/server/orders/`: pure rules in `machine.ts` and `figures.ts`, transactions in `service.ts`, form endpoints in `actions.ts`). Seller Overview, payouts and invoices remain sample data (marked on screen) until Phase 6.
+The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; Since Phase 3 the store (`/shop`, `/s/[handle]`) and the seller's Products and My shop pages read the database; the cart keeps a snapshot of what was shown and the server re-prices it at checkout. Since Phase 4 checkout places real cash-on-delivery orders, and seller, supplier and admin order screens read the database (`src/server/orders/`: pure rules in `machine.ts` and `figures.ts`, transactions in `service.ts`, form endpoints in `actions.ts`). Since Phase 5 parcels are booked with couriers and tracked (`src/server/logistics/`), and customers can look up their order on `/track`. Seller Overview, payouts and invoices remain sample data (marked on screen) until Phase 6.
 
 ## Environments
 

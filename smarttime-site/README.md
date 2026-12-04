@@ -63,7 +63,7 @@ Everything is in **`src/config/site.ts`**: text, stats, links, categories, FAQ, 
 ## Structure
 ```
 src/app/            layout (fonts, SEO, JSON-LD), page, robots, sitemap, icon
-  (store)/          shop, shop/[slug], checkout, s/[handle]
+  (store)/          shop, shop/[slug], checkout, orders/[key], track, s/[handle]
   (auth)/           signin, create-shop
   seller/           overview, orders, products, payouts, shop, invoice/[id]
 src/store/          data.ts (sample data), state.tsx (cart + seller state)

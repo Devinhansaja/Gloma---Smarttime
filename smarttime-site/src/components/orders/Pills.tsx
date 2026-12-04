@@ -5,9 +5,11 @@ const ORDER_TONE: Partial<Record<OrderStatus, "ok" | "warn" | "bad" | "muted" | 
   pending_confirmation: "warn", out_of_stock: "bad", on_hold: "warn", cancelled: "muted",
   stock_reserved: "info", processing: "info", packed: "info", ready_for_dispatch: "info",
   dispatched: "ok", in_transit: "ok", out_for_delivery: "ok", delivered: "ok", completed: "ok",
+  delivery_failed: "bad", returning: "warn",
 };
 const GROUP_TONE: Partial<Record<GroupStatus, "ok" | "warn" | "info" | "muted">> = {
   pending: "muted", stock_reserved: "warn", processing: "info", packed: "info", ready_for_dispatch: "info", dispatched: "ok", cancelled: "muted",
+  in_transit: "ok", out_for_delivery: "ok", delivered: "ok", delivery_failed: "warn", returning: "warn",
 };
 
 export const OrderPill = ({ status }: { status: string }) => (

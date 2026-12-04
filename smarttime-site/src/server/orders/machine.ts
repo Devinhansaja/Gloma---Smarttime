@@ -5,16 +5,19 @@
  * Order (whole order):  pending_confirmation → stock_reserved → processing → packed → ready_for_dispatch → dispatched
  *   exceptions: out_of_stock (confirmation found too little stock; confirm again or cancel), on_hold (paused, resumes
  *   where it was), cancelled (only before anything is dispatched; reserved stock is released).
- * Fulfilment group (one supplier's parcel): pending → stock_reserved → processing → packed → ready_for_dispatch → dispatched.
- * Once stock is reserved the order's status follows its groups: the least advanced group decides.
- * Delivery, returns and refunds (in_transit … refunded) arrive with Phases 5 and 7.
+ * Fulfilment group (one supplier's parcel): pending → stock_reserved → processing → packed → ready_for_dispatch → dispatched,
+ *   then it follows its courier shipment (Phase 5): in_transit → out_for_delivery → delivered, or delivery_failed
+ *   (a failed attempt; the courier may try again) and returning (sent back to the supplier).
+ * Once stock is reserved the order's status follows its groups: the least advanced group decides, except that a parcel
+ * coming back (returning) or a failed delivery shows on the whole order. Returns and refunds arrive with Phase 7.
  */
 
 export type OrderStatus =
   | "draft" | "pending_confirmation" | "confirmed" | "stock_reserved" | "processing" | "packed" | "ready_for_dispatch" | "dispatched"
   | "in_transit" | "out_for_delivery" | "delivered" | "completed"
   | "cancelled" | "on_hold" | "out_of_stock" | "delivery_failed" | "return_requested" | "returning" | "returned" | "refunded";
-export type GroupStatus = "pending" | "stock_reserved" | "processing" | "packed" | "ready_for_dispatch" | "dispatched" | "cancelled";
+export type GroupStatus = "pending" | "stock_reserved" | "processing" | "packed" | "ready_for_dispatch" | "dispatched" | "cancelled"
+  | "in_transit" | "out_for_delivery" | "delivered" | "delivery_failed" | "returning";
 export type OrderAction = "confirm" | "cancel" | "hold" | "resume";
 export type GroupAction = "start_picking" | "pack" | "ready" | "dispatch";
 
@@ -39,24 +42,31 @@ export const GROUP_STEP: Record<GroupAction, { from: GroupStatus; to: GroupStatu
 export const nextGroupAction = (status: GroupStatus): GroupAction | null =>
   (Object.keys(GROUP_STEP) as GroupAction[]).find((a) => GROUP_STEP[a].from === status) ?? null;
 
-const RANK: Partial<Record<GroupStatus, number>> = { stock_reserved: 0, processing: 1, packed: 2, ready_for_dispatch: 3, dispatched: 4 };
+const RANK: Partial<Record<GroupStatus, number>> = {
+  stock_reserved: 0, processing: 1, packed: 2, ready_for_dispatch: 3, dispatched: 4, in_transit: 5, out_for_delivery: 6, delivered: 7,
+  delivery_failed: 4, returning: 4,
+};
+const BY_RANK = ["stock_reserved", "processing", "packed", "ready_for_dispatch", "dispatched", "in_transit", "out_for_delivery", "delivered"] as const;
 
 /**
  * The order status that follows from its groups once stock is reserved. Cancelled groups are ignored; if any work
- * has started anywhere, a group that is still waiting counts as processing.
+ * has started anywhere, a group that is still waiting counts as processing. A parcel coming back, or a failed
+ * delivery, shows on the whole order.
  */
 export function aggregate(groups: readonly GroupStatus[]): OrderStatus {
   const live = groups.filter((g) => g !== "cancelled");
   if (!live.length) return "cancelled";
   if (live.some((g) => RANK[g] === undefined)) return "pending_confirmation";
+  if (live.includes("returning")) return "returning";
+  if (live.includes("delivery_failed")) return "delivery_failed";
   const ranks = live.map((g) => RANK[g]!);
   const min = Math.min(...ranks), max = Math.max(...ranks);
   if (min === 0) return max > 0 ? "processing" : "stock_reserved";
-  return (["stock_reserved", "processing", "packed", "ready_for_dispatch", "dispatched"] as const)[min];
+  return BY_RANK[min];
 }
 
 /** Nothing can be cancelled once a parcel has left. */
-export const anyDispatched = (groups: readonly GroupStatus[]) => groups.some((g) => g === "dispatched");
+export const anyDispatched = (groups: readonly GroupStatus[]) => groups.some((g) => (RANK[g] ?? -1) >= 4);
 
 export const ORDER_LABEL: Record<OrderStatus, string> = {
   draft: "Draft", pending_confirmation: "Needs confirmation", confirmed: "Confirmed", stock_reserved: "Confirmed, stock reserved",
@@ -69,10 +79,11 @@ export const ORDER_LABEL: Record<OrderStatus, string> = {
 export const GROUP_LABEL: Record<GroupStatus, string> = {
   pending: "Waiting for confirmation", stock_reserved: "To pick", processing: "Picking", packed: "Packed",
   ready_for_dispatch: "Ready for dispatch", dispatched: "Dispatched", cancelled: "Cancelled",
+  in_transit: "In transit", out_for_delivery: "Out for delivery", delivered: "Delivered", delivery_failed: "Delivery failed", returning: "Coming back",
 };
 
 export const GROUP_ACTION_LABEL: Record<GroupAction, string> = {
-  start_picking: "Start picking", pack: "Mark packed", ready: "Ready for dispatch", dispatch: "Mark dispatched",
+  start_picking: "Start picking", pack: "Mark packed", ready: "Ready for dispatch", dispatch: "Handed to the courier",
 };
 
 export type PaymentStatus =
@@ -95,6 +106,6 @@ export const MANUAL_CHANNELS: readonly Channel[] = ["facebook", "whatsapp", "ins
 export function customerStep(status: OrderStatus): 0 | 1 | 2 | 3 {
   if (["pending_confirmation", "out_of_stock", "on_hold", "draft"].includes(status)) return 0; // received
   if (["confirmed", "stock_reserved", "processing", "packed", "ready_for_dispatch"].includes(status)) return 1; // being prepared
-  if (["dispatched", "in_transit", "out_for_delivery"].includes(status)) return 2; // on the way
+  if (["dispatched", "in_transit", "out_for_delivery", "delivery_failed"].includes(status)) return 2; // on the way
   return 3; // delivered or closed
 }

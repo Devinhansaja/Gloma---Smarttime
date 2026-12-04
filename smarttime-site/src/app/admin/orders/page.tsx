@@ -10,7 +10,8 @@ import { OrderPill } from "@/components/orders/Pills";
 
 export const metadata = { title: "Orders" };
 const TABS: { key: OrderTab; label: string }[] = [
-  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "Dispatched" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
+  { key: "confirm", label: "To confirm" }, { key: "active", label: "In progress" }, { key: "dispatched", label: "On the way" },
+  { key: "problems", label: "Delivery problems" }, { key: "delivered", label: "Delivered" }, { key: "cancelled", label: "Cancelled" }, { key: "all", label: "All" },
 ];
 
 export default async function AdminOrders({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; channel?: string }> }) {
