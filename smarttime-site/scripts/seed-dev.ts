@@ -8,7 +8,7 @@
  *   Seller          seller@dev.smarttime.test    password: Dev-seller-2026!    (shop /s/test-shop, approved)
  *   Supplier owner  supplier@dev.smarttime.test  password: Dev-supplier-2026!  (organisation "Test Supplier (Pvt) Ltd", approved)
  *
- * Also creates (all test data): the 11 categories, warehouse MAIN, the sample catalogue (19 products with their
+ * Also creates (all test data): the 11 categories, warehouse MAIN, the sample catalogue (39 products with their
  * Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the test supplier, a global pricing rule and
  * eight of those products in the test seller's shop, delivery figures (Rs 350 per parcel, no charge to the customer) and two
  * test couriers (a sandbox courier and a manual one; no real courier company).

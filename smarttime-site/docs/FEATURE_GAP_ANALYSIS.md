@@ -7,7 +7,7 @@ Audit date: 3 Dec 2026 · Branch: `feature/platform-phase-1` (from `main` @ `a47
 | Area | Current state | Data source |
 |---|---|---|
 | Landing page | Cinematic page, GSAP motion, 4K Pexels footage, FAQ, SEO, Lighthouse-tested | `src/config/site.ts` |
-| Marketplace | `/shop` catalogue (category, origin, sort, search), `/shop/[slug]` product pages, cart drawer, COD checkout form | `src/store/data.ts` (19 sample products) |
+| Marketplace | `/shop` catalogue (category, origin, sort, search), `/shop/[slug]` product pages, cart drawer, COD checkout form | `src/store/data.ts` (39 sample products) |
 | Seller storefront | `/s/[handle]` shows one fixed sample seller | sample + browser localStorage |
 | Auth | `/signin`, `/create-shop`: forms only, nothing is checked or stored | none |
 | Seller hub | `/seller` overview, orders kanban, products (add/edit own products, 10 × 5K photos), payouts, shop link, invoice | sample data + localStorage + IndexedDB |

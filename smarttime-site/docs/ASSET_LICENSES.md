@@ -30,7 +30,7 @@ Pexels License summary (https://www.pexels.com/license/, checked 3 Dec 2026):
 
 ## Product photos (store + seller redesign)
 
-All 19 product photos are Pexels photos, found through Brave on pexels.com and resized to WebP at 1200 px and 600 px (`public/products/<slug>.webp`, `<slug>-sm.webp`). They illustrate **sample products** only; they are not photos of real Smarttime stock.
+All 39 product photos are Pexels photos, found through Brave on pexels.com and resized to WebP at 1200 px and 600 px (`public/products/<slug>.webp`, `<slug>-sm.webp`). They illustrate **sample products** only; they are not photos of real Smarttime stock.
 
 | File | Pexels photo | Photographer | Licence |
 |---|---|---|---|
@@ -53,8 +53,28 @@ All 19 product photos are Pexels photos, found through Brave on pexels.com and r
 | `kids-set.webp` | https://www.pexels.com/photo/5693888/ | Đặng Thanh Tú | Pexels License |
 | `speaker.webp` | https://www.pexels.com/photo/374110/ | Burst | Pexels License |
 | `sunglasses.webp` | https://www.pexels.com/photo/27353350/ | GlassesShop GS | Pexels License |
+| `power-bank.webp` | https://www.pexels.com/photo/4072683/ | Markus Winkler | Pexels License |
+| `wall-charger.webp` | https://www.pexels.com/photo/36012993/ | Arturo A | Pexels License |
+| `fitness-band.webp` | https://www.pexels.com/photo/12893643/ | Alfin Auzikri | Pexels License |
+| `headphones.webp` | https://www.pexels.com/photo/34075324/ | Andy Lee | Pexels License |
+| `keyboard.webp` | https://www.pexels.com/photo/1714207/ | Josh Sorenson | Pexels License |
+| `tyre-inflator.webp` | https://www.pexels.com/photo/12996982/ | Srattha Nualsate | Pexels License |
+| `indoor-camera.webp` | https://www.pexels.com/photo/33104381/ | Andrey Matveev | Pexels License |
+| `air-fryer.webp` | https://www.pexels.com/photo/35285814/ | FOX | Pexels License |
+| `ceramic-mugs.webp` | https://www.pexels.com/photo/6611421/ | Yan Krukau | Pexels License |
+| `steam-iron.webp` | https://www.pexels.com/photo/4440650/ | Polina Tankilevitch | Pexels License |
+| `humidifier.webp` | https://www.pexels.com/photo/7417506/ | cottonbro studio | Pexels License |
+| `desk-lamp.webp` | https://www.pexels.com/photo/28461166/ | AEN Studio | Pexels License |
+| `batik-sarong.webp` | https://www.pexels.com/photo/34465333/ | Fandy Much | Pexels License |
+| `leather-wallet.webp` | https://www.pexels.com/photo/6127090/ | pratik prasad | Pexels License |
+| `hair-dryer.webp` | https://www.pexels.com/photo/32641723/ | Nadin Sh | Pexels License |
+| `herbal-soap.webp` | https://www.pexels.com/photo/6621470/ | Monstera Production | Pexels License |
+| `yoga-mat.webp` | https://www.pexels.com/photo/8899549/ | SHVETS production | Pexels License |
+| `building-blocks.webp` | https://www.pexels.com/photo/31061847/ | Julia Bataeva | Pexels License |
+| `measuring-tape.webp` | https://www.pexels.com/photo/3143082/ | Marta Longas | Pexels License |
+| `cane-basket.webp` | https://www.pexels.com/photo/10117739/ | Keegan Checks | Pexels License |
 
-Rejected for visible third-party brands: a Hikvision-branded camera, JBL and Bose speakers, designer perfume bottles with readable labels, and sunglasses with a "goodr" logo.
+Rejected for visible third-party brands: a Hikvision-branded camera, JBL and Bose speakers, designer perfume bottles with readable labels, and sunglasses with a "goodr" logo. For the second batch of 20: drills, a hair dryer and wallets with printed or embossed brand names, a keyboard photo with phone and computer logos, and an action camera.
 
 ## Brand
 

@@ -6,7 +6,7 @@
  * - "Demo Supplier (sample)" and "Demo Shop (sample)" belong to users with no password and an .invalid email, which can
  *   never receive mail, so neither sign-in nor a password reset can reach them. Staff manage them from Admin.
  * - Product photos go into the database (stored_files), like uploads with STORAGE_DRIVER=database.
- * Adds the sample catalogue (19 products with their Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the
+ * Adds the sample catalogue (39 products with their Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the
  * demo supplier, with opening stock, and eight of them in the demo shop at the sample prices.
  * Only if nothing is set yet, it also adds the brief's example figures, clearly labelled as DEMO values, so the shop can
  * sell: a global margin rule of LKR 200 per unit, and Rs 350 courier cost per parcel with no charge to the customer.
