@@ -10,7 +10,7 @@
  */
 import { eq } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/open";
-import { organizations, sellerProfiles, shops, userRoles, users } from "../src/server/db/schema";
+import { categories, organizations, sellerProfiles, shops, userRoles, users, warehouses } from "../src/server/db/schema";
 import { hashPassword } from "../src/server/lib/crypto";
 import { TERMS_VERSION } from "../src/server/auth/service";
 
@@ -42,6 +42,11 @@ async function main() {
   let [org] = await db.select().from(organizations).where(eq(organizations.name, "Test Supplier (Pvt) Ltd"));
   if (!org) [org] = await db.insert(organizations).values({ name: "Test Supplier (Pvt) Ltd", district: "Colombo", status: "approved", reviewedBy: adminId, reviewedAt: now }).returning();
   await db.insert(userRoles).values({ userId: supplierId, role: "supplier_owner", organizationId: org.id }).onConflictDoNothing();
+
+  // Categories (the storefront's existing eleven) and a warehouse for the test supplier.
+  const CATS: [string, string][] = [["mobile", "Mobile accessories"], ["watches", "Smart watches"], ["electronics", "Electronics"], ["automotive", "Automotive"], ["security", "Security cameras"], ["kitchen", "Kitchen appliances"], ["home", "Home appliances"], ["fashion", "Fashion"], ["beauty", "Health & beauty"], ["kids", "Kids & toys"], ["tools", "Tools & hardware"]];
+  await db.insert(categories).values(CATS.map(([slug, name], i) => ({ slug, name, sortOrder: i }))).onConflictDoNothing();
+  await db.insert(warehouses).values({ organizationId: org.id, code: "MAIN", name: "Main store (test)", district: "Colombo" }).onConflictDoNothing();
 
   await close();
   console.log("Seeded development test accounts (see scripts/seed-dev.ts for the sign-in details).");

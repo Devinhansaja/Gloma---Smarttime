@@ -1,6 +1,6 @@
 # Security
 
-What Phase 1 implements, and what is still open. Report anything that looks wrong to the Smarttime owner before launch.
+What Phases 1 and 2 implement, and what is still open. Report anything that looks wrong to the Smarttime owner before launch.
 
 ## Authentication
 
@@ -25,9 +25,24 @@ What Phase 1 implements, and what is still open. Report anything that looks wron
 - Separation of duties: Platform Admin cannot approve or execute payouts; Support Officer cannot see finance.
 - `proxy.ts` is only an optimistic check; the authoritative check is always on the server next to the data.
 
+## Uploads and files (Phase 2)
+
+| Control | Implementation |
+|---|---|
+| Type checks | By file content (magic bytes), never by name or browser MIME type: documents PDF / JPG / PNG; photos decoded by sharp |
+| Photos | Re-encoded to WebP (max 2400 px edge, minimum 400 × 400), which strips EXIF / GPS metadata and any embedded payload |
+| Sizes | Documents 10 MB, photos 15 MB, CSV 2 MB / 2000 rows; server-action body limit and `proxyClientMaxBodySize` 60 MB |
+| Storage keys | Random, server-generated, validated against a strict pattern (no path traversal); written with exclusive create; original names kept only as display text after cleaning |
+| Access | Verification documents are never public: owning organisation and supplier reviewers only, served as attachments with `nosniff`, every download audited. Product photos are public only after approval |
+| CSV | Parsed as data only; formula-looking cells are not executed anywhere; import is one transaction |
+
+## Inventory integrity
+
+Stock changes are a single guarded UPDATE plus an append-only `stock_movements` row in one transaction; a trigger blocks UPDATE / DELETE / TRUNCATE on the ledger. Tested with concurrent removals.
+
 ## Audit
 
-`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. A database trigger blocks UPDATE, DELETE and TRUNCATE.
+`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. A database trigger blocks UPDATE, DELETE and TRUNCATE.
 
 ## Secrets
 
@@ -39,8 +54,10 @@ What Phase 1 implements, and what is still open. Report anything that looks wron
 
 1. Choose a hosted PostgreSQL and set `APP_ENCRYPTION_KEY` in production (owner decision).
 2. Email provider for real verification / reset emails (credentials needed).
-3. Recovery codes for lost authenticator devices (today a Super Admin must reset it manually; the reset screen is Phase 2).
+3. Recovery codes for lost authenticator devices (today an admin resets two-step from `/admin/users`).
 4. Content-Security-Policy and other security headers review (Phase 8).
 5. Google sign-in: interface planned; needs OAuth credentials.
 6. Rate limits are PostgreSQL-backed; move to Redis if traffic requires it.
-7. Data-retention rules under the Personal Data Protection Act No. 9 of 2022 (business policy).
+7. Durable file storage (S3-compatible) before production: Vercel's disk is not persistent (provider decision and credentials).
+8. Malware scanning of uploaded documents (paid service decision).
+9. Data-retention rules under the Personal Data Protection Act No. 9 of 2022 (business policy).

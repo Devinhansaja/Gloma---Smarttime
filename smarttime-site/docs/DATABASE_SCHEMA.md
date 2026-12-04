@@ -10,6 +10,8 @@ Conventions: UUID primary keys (`gen_random_uuid()`), `timestamptz` in UTC (show
 |---|---|
 | `0000_identity.sql` | Identity tables below |
 | `0001_roles_and_audit.sql` | Seeds the 10 roles; triggers that block UPDATE, DELETE and TRUNCATE on `audit_logs` |
+| `0002_catalog_inventory.sql` | Catalogue and inventory tables below |
+| `0003_stock_ledger.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `stock_movements` |
 
 ## Tables (Phase 1)
 
@@ -27,10 +29,28 @@ Conventions: UUID primary keys (`gen_random_uuid()`), `timestamptz` in UTC (show
 | `audit_logs` | Append-only security and business events | Trigger blocks changes; actor FK is `RESTRICT` (accounts are disabled, never deleted, once audited) |
 | `email_outbox` | Outgoing email (dev outbox until a provider is configured) | — |
 
+## Tables (Phase 2)
+
+Money columns are `bigint` integer cents (LKR). Every catalogue and stock row carries `organization_id` so tenant filters never need a join.
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `supplier_documents` | Verification files | `kind` ∈ business_registration, owner_nic, bank_proof, other; storage key, file name, MIME type, size, uploader |
+| `categories` | Product categories (optional parent) | `slug` unique, `^[a-z0-9]+(-[a-z0-9]+)*$`; sort order; active flag |
+| `products` | Supplier products | `status` ∈ draft, pending_review, approved, rejected, archived; review note, submitted / reviewed time and reviewer |
+| `product_variants` | Sellable units | SKU unique per organisation on `upper(sku)`, format checked; `cost_cents > 0`; weight grams; active flag (never deleted) |
+| `product_images` | Photos | Storage key, width, height, bytes, sort order (0 = cover) |
+| `price_history` | Supplier price changes | Old and new cents, who, when, reason (create / edit / import) |
+| `warehouses` | Supplier stock locations | Code unique per organisation, `^[A-Z0-9][A-Z0-9-]{0,15}$` |
+| `inventory_balances` | Stock per variant and warehouse | PK (variant, warehouse); `on_hand >= 0`; `0 <= reserved <= on_hand` |
+| `stock_movements` | Append-only stock ledger | `delta <> 0`; `reason` ∈ opening, receipt, adjustment, damage, correction, import, transfer_in, transfer_out; `balance_after`; trigger blocks changes |
+
+Stock changes run one guarded `UPDATE … WHERE on_hand + delta >= reserved` and write the movement in the same transaction, so concurrent changes cannot oversell (covered by a concurrency test).
+
 ## Roles
 
 `super_admin`, `platform_admin`, `finance_officer`, `support_officer` (staff), `supplier_owner`, `supplier_staff`, `warehouse_operator` (scoped to an organisation), `seller` (scoped to a shop), `customer`, `courier_operator`.
 
 ## Coming in later phases
 
-Catalogue (products, variants, images, categories, price history), inventory (warehouses, balances, movements, reservations), orders (orders, items with price snapshots, events, fulfilment groups), shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.
+Stock reservations, orders (orders, items with price snapshots, events, fulfilment groups), shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.

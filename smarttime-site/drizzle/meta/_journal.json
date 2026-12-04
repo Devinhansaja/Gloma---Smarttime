@@ -15,6 +15,20 @@
       "when": 1796292995416,
       "tag": "0001_roles_and_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796295378172,
+      "tag": "0002_catalog_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796295379788,
+      "tag": "0003_stock_ledger",
+      "breakpoints": true
     }
   ]
 }

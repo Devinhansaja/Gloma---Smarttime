@@ -8,8 +8,9 @@ export const metadata: Metadata = { title: { default: "Supplier portal", templat
 
 const NAV = [
   { href: "/supplier", label: "Overview", icon: "dash" },
-  { href: "/supplier/products", label: "Products", icon: "box", soon: true },
-  { href: "/supplier/inventory", label: "Inventory", icon: "grid", soon: true },
+  { href: "/supplier/verification", label: "Verification", icon: "shield" },
+  { href: "/supplier/products", label: "Products", icon: "box" },
+  { href: "/supplier/inventory", label: "Inventory", icon: "grid" },
   { href: "/supplier/orders", label: "Orders to pack", icon: "truck", soon: true },
   { href: "/supplier/payments", label: "Payments", icon: "wallet", soon: true },
 ];

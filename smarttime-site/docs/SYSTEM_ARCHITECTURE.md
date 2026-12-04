@@ -27,8 +27,10 @@ Browser ──► Next.js (App Router, React 19)
 |---|---|---|
 | Pages | `src/app` | Read data through server code; protected layouts call `requirePermission`. |
 | Client components | `src/components` | Never trusted. Client-side validation is a convenience only. |
-| Server actions | `src/server/auth/actions.ts` | Validate input with zod, call the service, set cookies, redirect. |
-| Services | `src/server/auth/service.ts` | Framework-free functions taking the `db` handle; all business rules; tested directly. |
+| Server actions | `src/server/*/actions.ts` | Validate input, call the service through `attempt()` (maps business errors to form state), set cookies, redirect. |
+| Services | `src/server/{auth,supplier,catalog,inventory,admin}/service.ts` | Framework-free functions taking the `db` handle and an `Actor` (user + grants); every function checks its own permission and tenant scope; tested directly. |
+| Files | `src/server/lib/files.ts` | Storage adapter (`put` / `get` / `remove`) on local disk under `STORAGE_DIR`; image processing with sharp; document sniffing. |
+| Media routes | `src/app/media/**` | Stream stored files after the same access checks as the pages. |
 | RBAC | `src/server/auth/rbac.ts` | Pure functions: role → permissions, tenant scope checks. |
 | Data | `src/server/db` | Drizzle schema, SQL migrations in `drizzle/`. |
 
@@ -50,6 +52,7 @@ The landing page, Ledger store and seller hub are unchanged in design. The selle
 | Database | PGlite at `.data/dev-db` (auto-migrated) | PGlite in memory (Vitest) and `.data/e2e-db` (E2E) | PostgreSQL 15+, `npm run db:migrate` on deploy |
 | Email | Dev outbox table, `/dev/outbox` | same | Provider adapter (not configured yet; needs credentials) |
 | Encryption key | fixed dev key | fixed test key | `APP_ENCRYPTION_KEY` required |
+| File storage | `.data/uploads` | `.data/e2e-uploads` | Needs an S3-compatible adapter (provider and credentials not chosen); local disk on Vercel is not persistent |
 
 PGlite allows one process per data folder: stop `npm run dev` before `npm run db:seed`.
 

@@ -72,7 +72,7 @@ export async function grantsOf(db: Db, userId: string): Promise<Grant[]> {
 
 // ---------------------------------------------------------------- one-time tokens
 
-async function issueToken(db: Db, userId: string, purpose: "email_verification" | "password_reset", ttl: number, now: Date) {
+export async function issueToken(db: Db, userId: string, purpose: "email_verification" | "password_reset", ttl: number, now: Date) {
   const token = randomToken();
   // Only one live token per purpose: older ones stop working.
   await db.update(authTokens).set({ usedAt: now }).where(and(eq(authTokens.userId, userId), eq(authTokens.purpose, purpose), isNull(authTokens.usedAt)));

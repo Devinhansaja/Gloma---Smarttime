@@ -1,6 +1,6 @@
 # API documentation
 
-Phase 1 exposes no public JSON API. All writes go through **Next.js server actions** (same-origin POSTs made by the site's own forms). Each validates its input with zod on the server and returns form state or redirects. JSON route handlers for integrations (Shopify, WooCommerce, couriers, payment webhooks) come in later phases and will be listed here.
+No public JSON API yet. All writes go through **Next.js server actions** (same-origin POSTs made by the site's own forms). Each validates its input with zod on the server and returns form state or redirects. JSON route handlers for integrations (Shopify, WooCommerce, couriers, payment webhooks) come in later phases and will be listed here.
 
 ## Server actions (`src/server/auth/actions.ts`)
 
@@ -16,6 +16,33 @@ Phase 1 exposes no public JSON API. All writes go through **Next.js server actio
 | `resetPasswordAction` | `token`, `password`, `confirm` | Sets password, ends all sessions → `/signin?reset=1` |
 | `verifyMfaAction` | `code` | Enables two-step on first use, marks the session verified → role home |
 
+## Phase 2 server actions
+
+All return form state (`ok`, `error`, field `errors`, optional `code`). Services check permissions themselves, so an action called with a forged form still fails without the right grant.
+
+| Action | File | Permission | Notes |
+|---|---|---|---|
+| `registerSupplierAction` | `src/server/supplier/actions.ts` | public | Business name, registered name, registration no., district, address, owner details, password, terms → `/verify-email?sent=1` |
+| `uploadDocumentAction`, `removeDocumentAction` | same | supplier owner of the organisation | Only while `pending_verification` or `rejected` |
+| `submitApplicationAction` | same | supplier owner | Needs a business registration document |
+| `reviewSupplierAction` | same | `suppliers.review` | `decision` ∈ approve, reject, suspend, reinstate; `reason` required for reject and suspend |
+| `createProductAction`, `updateProductAction` | `src/server/catalog/actions.ts` | supplier member | `variants` is a JSON array of `{id?, sku, optionLabel, cost, weightGrams, active}`; prices in rupees, converted to cents on the server |
+| `uploadProductImagesAction`, `removeProductImageAction`, `setCoverAction` | same | supplier member | Up to 10 photos, 15 MB each |
+| `submitProductAction`, `archiveProductAction` | same | supplier member | Submit needs an approved supplier, category, description, active variant and photo |
+| `reviewProductAction` | same | `products.review` | approve / reject (note required) |
+| `importCsvAction` | same | supplier member | Returns `importErrors` (row, column, message) or a summary |
+| `saveCategoryAction` | same | `categories.manage` | Create or edit |
+| `saveWarehouseAction`, `adjustStockAction` | `src/server/inventory/actions.ts` | supplier owner, staff or warehouse operator | Note required for adjustment, damage and correction |
+| `userStatusAction`, `resetMfaAction`, `reviewShopAction` | `src/server/admin/actions.ts` | `users.manage` / `sellers.review` | Reason required to suspend |
+
+## Route handlers
+
+| Route | Access | Response |
+|---|---|---|
+| `GET /media/products/[imageId]` | Public if the product is approved; otherwise the owning organisation and product reviewers | WebP, `Cache-Control` public or private accordingly |
+| `GET /media/documents/[documentId]` | Owning organisation and `suppliers.review`; 401 signed out, 403 otherwise | Original file as an attachment, `nosniff`; each download audited |
+| `GET /supplier/products/import/template` | Supplier portal | CSV template |
+
 ## Pages
 
 | Route | Access |
@@ -23,7 +50,9 @@ Phase 1 exposes no public JSON API. All writes go through **Next.js server actio
 | `/signin`, `/signin/mfa`, `/create-shop`, `/verify-email`, `/forgot-password`, `/reset-password` | Public (MFA page needs a session) |
 | `/seller/**` | `seller.access` |
 | `/admin` | `admin.access` (+ two-step for admin and finance roles); audit table needs `audit.read` |
-| `/supplier` | `supplier.access`; shows only the user's own organisations |
+| `/supplier`, `/supplier/verification`, `/supplier/products/**`, `/supplier/inventory` | `supplier.access`; shows only the user's own organisation |
+| `/supplier-signup` | Public |
+| `/admin/suppliers`, `/admin/products`, `/admin/categories`, `/admin/sellers`, `/admin/users`, `/admin/audit-logs` | Staff with the matching permission (+ two-step) |
 | `/dev/outbox` | Development only |
 
 ## Service functions (for later API routes)

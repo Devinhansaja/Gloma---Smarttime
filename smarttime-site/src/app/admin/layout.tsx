@@ -8,13 +8,14 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: "dash" },
-  { href: "/admin/users", label: "Users", icon: "user", soon: true },
-  { href: "/admin/sellers", label: "Sellers", icon: "store", soon: true },
-  { href: "/admin/suppliers", label: "Suppliers", icon: "truck", soon: true },
-  { href: "/admin/products", label: "Products", icon: "box", soon: true },
+  { href: "/admin/suppliers", label: "Suppliers", icon: "truck" },
+  { href: "/admin/products", label: "Products", icon: "box" },
+  { href: "/admin/categories", label: "Categories", icon: "tag" },
+  { href: "/admin/sellers", label: "Sellers", icon: "store" },
+  { href: "/admin/users", label: "Users", icon: "user" },
+  { href: "/admin/audit-logs", label: "Audit log", icon: "shield" },
   { href: "/admin/orders", label: "Orders", icon: "receipt", soon: true },
   { href: "/admin/payouts", label: "Payouts", icon: "wallet", soon: true },
-  { href: "/admin/settings", label: "Settings", icon: "sliders", soon: true },
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

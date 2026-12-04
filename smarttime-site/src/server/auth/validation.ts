@@ -47,3 +47,16 @@ export function fieldErrors(err: z.ZodError): Record<string, string> {
   }
   return out;
 }
+
+export const supplierSignupSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your name.").max(120),
+  email: emailSchema,
+  phone: phoneSchema,
+  password: passwordSchema,
+  businessName: z.string().trim().min(2, "Enter your business name.").max(120),
+  legalName: z.string().trim().max(160).optional().default(""),
+  registrationNo: z.string().trim().max(60).optional().default(""),
+  district: z.enum(DISTRICTS, { error: "Choose your district." }),
+  address: z.string().trim().min(5, "Enter your business address.").max(300),
+  acceptTerms: z.literal(true, { error: "Please accept the supplier terms to continue." }),
+});

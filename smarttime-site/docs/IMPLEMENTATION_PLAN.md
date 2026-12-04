@@ -33,7 +33,7 @@ Work happens on feature branches, never directly on `main`. Each phase ends with
 - [x] Unit + integration tests (hashing, tokens, sessions, rate limit, RBAC, cross-tenant denial)
 - [x] Docs: SYSTEM_ARCHITECTURE, DATABASE_SCHEMA, SECURITY, API_DOCUMENTATION, IMPLEMENTATION_STATUS, TEST_REPORT
 
-### Phase 2: supplier and admin systems
+### Phase 2: supplier and admin systems ← done (see IMPLEMENTATION_STATUS.md)
 Supplier registration + verification statuses, admin review queue, supplier dashboard, product management with variants and images, approval queue, CSV import, price history, warehouses, inventory balances, admin portal shell (users, sellers, suppliers, products, categories, audit log).
 
 ### Phase 3: seller and marketplace
