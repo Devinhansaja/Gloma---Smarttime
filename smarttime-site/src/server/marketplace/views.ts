@@ -29,6 +29,8 @@ export function toStoreItem(p: Sellable, opts: {
     ...(opts.withSmart && v.smartCents !== null ? { smart: toRs(v.smartCents) } : {}),
   }));
   const cheapest = variants.reduce((a, v) => (v.price < a.price ? v : a), variants[0]);
+  const originalCents = p.variants.find((v) => v.id === cheapest.id)?.originalCents ?? null;
+  const original = originalCents !== null && toRs(originalCents) > cheapest.price ? toRs(originalCents) : undefined;
   const description = opts.description?.trim() || p.description;
   const { blurb, details } = splitDescription(description);
   const cover = p.images[0];
@@ -37,7 +39,7 @@ export function toStoreItem(p: Sellable, opts: {
     id: p.id, slug: p.slug, href: opts.href, no: shortNo(p.id),
     name: opts.title?.trim() || p.name, blurb, details, description,
     category: p.categorySlug ?? "", categoryLabel: p.categoryName ?? "Other", origin: p.origin, brand: p.brand,
-    price: cheapest.price, ...(opts.withSmart && cheapest.smart !== undefined ? { smart: cheapest.smart } : {}),
+    price: cheapest.price, ...(original !== undefined ? { original } : {}), ...(opts.withSmart && cheapest.smart !== undefined ? { smart: cheapest.smart } : {}),
     stock: variants.reduce((s, v) => s + v.stock, 0),
     warranty: p.warranty, returnPolicy: p.returnPolicy, dispatchDays: p.dispatchDays,
     tint: cover?.tint ?? "#eceae4",

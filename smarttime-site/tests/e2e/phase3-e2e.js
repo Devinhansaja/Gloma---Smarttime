@@ -95,7 +95,7 @@ async function signIn(page, email, password) {
     await step("Test seller's storefront lists its 8 picks", async () => {
       await shopper.goto(`${BASE}/s/test-shop`);
       await shopper.getByRole("heading", { name: "Test Shop (sample)" }).waitFor();
-      expect(await shopper.locator(".pc").count() === 8, "expected 8 products, got " + (await shopper.locator(".pc").count()));
+      expect(await shopper.locator(".pc2").count() === 8, "expected 8 products, got " + (await shopper.locator(".pc2").count()));
       expect(!LEAK.test(await (await fetch(`${BASE}/s/test-shop`)).text()), "confidential field in storefront payload");
       expect((await fetch(`${BASE}/s/no-such-shop`)).status === 404, "unknown shop should 404");
     });
@@ -133,7 +133,7 @@ async function signIn(page, email, password) {
       const item = sel.locator(".lp-item", { hasText: "Retro Desk Fan" });
       await item.getByText("Showing in your shop").waitFor();
       await shopper.goto(`${BASE}/s/test-shop`);
-      expect(await shopper.locator(".pc").count() === 9, "storefront should show 9 products");
+      expect(await shopper.locator(".pc2").count() === 9, "storefront should show 9 products");
       await shopper.goto(`${BASE}/s/test-shop/table-fan`);
       await shopper.getByText("Rs 4,500").first().waitFor();
       await shopper.getByText("Sold by Test Shop (sample)").waitFor();
@@ -196,7 +196,7 @@ async function signIn(page, email, password) {
       await sel.locator(".lp-item", { hasText: "Cool Breeze" }).waitFor({ state: "detached", timeout: 15000 });
       expect((await fetch(`${BASE}/s/test-shop/table-fan`)).status === 404, "removed product still reachable in the shop");
       await shopper.goto(`${BASE}/s/test-shop`);
-      expect(await shopper.locator(".pc").count() === 8, "storefront should be back to 8 products");
+      expect(await shopper.locator(".pc2").count() === 8, "storefront should be back to 8 products");
     });
 
     await step("Admin changes the company price; the reseller sees it", async () => {

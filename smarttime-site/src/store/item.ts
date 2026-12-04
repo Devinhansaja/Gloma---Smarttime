@@ -22,6 +22,7 @@ export type StoreItem = {
   brand: string | null;
   price: number; // lowest variant price
   smart?: number; // lowest variant Smart Price (sellers only)
+  original?: number; // that variant's original price, shown struck through; only when above `price`
   stock: number;
   warranty: string | null;
   returnPolicy: string | null;

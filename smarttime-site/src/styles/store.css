@@ -776,8 +776,11 @@
 .lp-card__tag { position: absolute; top: .5rem; left: .5rem; background: #0a8a1f; color: #fff; font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; }
 .lp-card__row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
 .lp-card__facts { margin: 0; display: grid; gap: .15rem; font-size: .98rem; }
-.lp-card__facts div { display: flex; gap: .3rem; }
-.lp-card__facts dt, .lp-card__facts dd { margin: 0; font-weight: 400; color: #333; }
+.lp-card__facts { min-width: 0; }
+.lp-card__facts div { display: block; }
+.lp-card__facts dt, .lp-card__facts dd { display: inline; margin: 0; font-weight: 400; color: #333; }
+.lp-card__facts dd { margin-left: .3rem; }
+.lp-card__row > .lp-card__facts { flex: 1; }
 .lp-card__facts .lp-card__was dd { color: #d0312d; }
 .lp-card__facts .lp-card__was s { text-decoration-thickness: 1.5px; }
 .lp-cartbtn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #12a3e0; color: #fff; display: grid; place-items: center; cursor: pointer; transition: background .15s, transform .15s; }
@@ -790,6 +793,30 @@
 .lp-pill--smart { background: #0a8a1f; }
 .lp-pill--profit { background: #e0453a; }
 .lp-card .lp-share { margin-top: .8rem; }
+/* The same card in the public catalogue and shop pages. */
+.pc2 { min-width: 0; container-type: inline-size; }
+@container (max-width: 250px) {
+  .pc2 .lp-card__facts { font-size: .8rem; }
+  .pc2 .lp-cartbtn { width: 36px; height: 36px; }
+  .pc2 .lp-card__name { font-size: .92rem; }
+}
+@container (max-width: 200px) {
+  .pc2 .lp-card__row { flex-direction: column; align-items: stretch; gap: .5rem; }
+  .pc2 .lp-cartbtn { align-self: flex-end; }
+}
+.pc2 .lp-card__name a { color: inherit; text-decoration: none; }
+.pc2 .lp-card__name a:hover { text-decoration: underline; }
+.pc2 .lp-card__img { display: block; }
+.pc2 .lp-card__img .s-noimg { display: block; width: 100%; height: 100%; background: #f2f2f0; }
+.pc2__off { background: #8a8a8a; }
+.pc2__btn-off { background: #b9bec4; }
+.pc2__btn-off:hover { background: #a3a9b0; }
+@media (max-width: 600px) {
+  .pc2 { padding: 1rem .85rem; border-radius: 12px; }
+  .pc2 .lp-card__facts { font-size: .82rem; }
+  .pc2 .lp-cartbtn { width: 38px; height: 38px; }
+  .pc2 .lp-pill { font-size: .76rem; }
+}
 .lp-mine { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
 .lp-item { border: 1px solid var(--rule); border-radius: 18px; padding: 1rem; display: grid; gap: .8rem; background: var(--card); }
 .lp-item[data-hidden="true"] { border-style: dashed; }
