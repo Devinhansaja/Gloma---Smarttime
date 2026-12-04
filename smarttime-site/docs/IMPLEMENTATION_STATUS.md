@@ -45,7 +45,28 @@ Legend: **Done** (built and tested) · **Partial** · **Not started** · **Block
 | XLSX import | Not started | CSV only |
 | Stock transfers between warehouses | Not started | Movement reasons exist; screen comes with fulfilment (Phase 4) |
 
-## Phases 3–8
+## Phase 3: seller and marketplace (branch `feature/platform-phase-3`)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Seller onboarding with approval | Done | New shops start `pending_approval` in production (`SELLER_AUTO_APPROVE`, default off in production); a pending or suspended shop has no public storefront; admin approves in `/admin/sellers` |
+| Pricing rules (`/admin/pricing`) | Done | Fixed rupees or percentage (with optional lowest / highest margin), per supplier, per category (inherited by sub-categories) or global; most specific wins. Rules are never edited: setting one ends the previous rule, so history is kept. All changes audited |
+| Smart Price | Done | Supplier price + one margin, in integer cents, on the server only. No rule = no Smart Price = the product can't be sold |
+| Permitted price range | Partial | Lowest = the higher of Smart Price and the supplier's lowest allowed price; enforced on save and again when shown. The upper bound is only a sanity ceiling (Rs 10,000,000) until Smarttime sets a policy |
+| Discover | Done | Search, category filter, sort (newest, margin, price, stock), in-stock filter; shows Smart Price, suggested retail price and estimated margin |
+| My shop | Done | Add with a price per option, edit prices, own title and description, feature, remove (kept for history, can be added again), problem notes (unavailable, not priced, price below the new lowest, out of stock) |
+| Share and promote | Done | Product link in the seller's shop, copy link, WhatsApp, Facebook, copy description, download authorised photos (approved products only) |
+| Availability sync | Done | Computed when read: stock = on hand − reserved in active warehouses; products that go back to review, archived products, suspended suppliers and prices below a raised minimum disappear from shops at once |
+| Storefront settings (`/seller/shop`) | Done | Name, description, logo, cover, brand colour, phone, WhatsApp, email, Facebook / Instagram / TikTok links (https on those sites only), delivery and returns text, featured products |
+| `/s/[handle]`, `/s/[handle]/[slug]` | Done | From the database, Open Graph and canonical tags, 404 for unknown or unapproved shops |
+| `/shop`, `/shop/[slug]`, sitemap | Done | Smarttime's own catalogue: approved products with a suggested retail price at or above the lowest allowed, sold at that price |
+| Confidential figures | Done | Supplier price, Smart Price and margins are never sent to shoppers (checked by tests on the HTML and React payload); the Seller view toggle and calculator show only for signed-in sellers |
+| Product fields | Done | Slug, origin, warranty, returns, dispatch days, suggested retail and lowest allowed price per option (editor and CSV import) |
+| Seller's own products | Not started | Removed the old browser-only feature; needs a policy decision (see `FEATURE_GAP_ANALYSIS.md` §5) |
+| Order, payout and invoice pages in the seller hub | Partial | Still sample data, labelled; real orders arrive in Phase 4 |
+| Delivery fees | Not started | Shown as "Calculated when you order"; set in Phase 5 |
+
+## Phases 4–8
 
 Not started. See `IMPLEMENTATION_PLAN.md`.
 

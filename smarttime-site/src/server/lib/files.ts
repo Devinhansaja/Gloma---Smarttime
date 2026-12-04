@@ -30,14 +30,40 @@ export const storage = {
   },
 };
 
-export const newKey = (folder: "products" | "documents", ext: string) => `${folder}/${randomUUID()}.${ext}`;
+export const newKey = (folder: "products" | "documents" | "shops", ext: string) => `${folder}/${randomUUID()}.${ext}`;
+
+/** Key of a resized copy of a stored image, e.g. products/abc.webp → products/abc-w600.webp. */
+export const derivativeKey = (key: string, width: number) => key.replace(/\.[a-z0-9]+$/, `-w${width}.webp`);
+
+/**
+ * A resized WebP copy of a stored image, made on first request and kept next to the original.
+ * Only the widths listed here can be requested, so callers can't fill the disk with arbitrary sizes.
+ */
+export const DERIVATIVE_WIDTHS = [600, 1200] as const;
+export async function derivative(key: string, width: (typeof DERIVATIVE_WIDTHS)[number]): Promise<Buffer | null> {
+  const dKey = derivativeKey(key, width);
+  const cached = await storage.get(dKey);
+  if (cached) return cached;
+  const original = await storage.get(key);
+  if (!original) return null;
+  const data = await sharp(original).resize({ width, withoutEnlargement: true }).webp({ quality: 82 }).toBuffer();
+  try { await storage.put(dKey, data); } catch { /* another request wrote it first */ }
+  return data;
+}
 
 // ---------------------------------------------------------------- product images
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_EDGE = 2400;
 
-export type ProcessedImage = { data: Buffer; width: number; height: number; contentType: "image/webp" };
+export type ProcessedImage = { data: Buffer; width: number; height: number; contentType: "image/webp"; tint: string };
+
+/** A light backdrop colour from the photo's dominant colour (mixed with white so dark photos still get a pale card). */
+async function tintOf(img: Buffer) {
+  const { dominant } = await sharp(img).stats();
+  const mix = (c: number) => Math.round(c * 0.45 + 255 * 0.55).toString(16).padStart(2, "0");
+  return `#${mix(dominant.r)}${mix(dominant.g)}${mix(dominant.b)}`;
+}
 
 /**
  * Accepts JPEG, PNG, WebP or AVIF; rejects anything else by decoding it (not by trusting the file name or type).
@@ -57,7 +83,26 @@ export async function processProductImage(input: Buffer): Promise<ProcessedImage
     .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true })
     .webp({ quality: 86 })
     .toBuffer({ resolveWithObject: true });
-  return { data, width: info.width, height: info.height, contentType: "image/webp" };
+  return { data, width: info.width, height: info.height, contentType: "image/webp", tint: await tintOf(data) };
+}
+
+/** Shop logo or cover: same checks as product photos, smaller limits. Logos are made square. */
+export async function processShopImage(input: Buffer, kind: "logo" | "cover"): Promise<ProcessedImage> {
+  if (input.length > MAX_IMAGE_BYTES) throw new UploadError("Images can be up to 15 MB.");
+  let meta: Metadata;
+  try { meta = await sharp(input, { limitInputPixels: 80_000_000 }).metadata(); }
+  catch { throw new UploadError("That file is not an image we can read. Use JPG, PNG or WebP."); }
+  if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) throw new UploadError("Use a JPG, PNG or WebP image.");
+  const min = kind === "logo" ? 200 : 1000;
+  if ((meta.width ?? 0) < min || (kind === "logo" && (meta.height ?? 0) < min) || (kind === "cover" && (meta.height ?? 0) < 300)) {
+    throw new UploadError(kind === "logo" ? "The logo must be at least 200 × 200 pixels." : "The cover image must be at least 1000 × 300 pixels.");
+  }
+  const pipeline = sharp(input, { limitInputPixels: 80_000_000 }).rotate();
+  const { data, info } = await (kind === "logo"
+    ? pipeline.resize({ width: 512, height: 512, fit: "cover" })
+    : pipeline.resize({ width: 2400, height: 800, fit: "cover", withoutEnlargement: true })
+  ).webp({ quality: 86 }).toBuffer({ resolveWithObject: true });
+  return { data, width: info.width, height: info.height, contentType: "image/webp", tint: await tintOf(data) };
 }
 
 // ---------------------------------------------------------------- verification documents

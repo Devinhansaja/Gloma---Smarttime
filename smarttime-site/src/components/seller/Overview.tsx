@@ -7,13 +7,11 @@ import { useSellerAccount } from "./SellerShell";
 import OrderDrawer, { Pill } from "./OrderDrawer";
 import { Icon } from "@/components/ui/Icons";
 import { ORDERS, PAYOUTS, PRODUCTS, SAMPLE_TODAY, SELLER, STATUS, WEEKLY_PROFIT, fmtDate, fmtMonth, orderProfit, orderTotal, rs, type Order, type OrderStatus } from "@/store/data";
-import { useStore } from "@/store/state";
 
 const daysAgo = (iso: string) => (Date.parse(SAMPLE_TODAY) - Date.parse(iso.slice(0, 10))) / 864e5;
 
 export default function Overview() {
   const account = useSellerAccount();
-  const { mine } = useStore();
   const [open, setOpen] = useState<Order | null>(null);
   const last30 = ORDERS.filter((o) => daysAgo(o.date) <= 30 && o.status !== "returned");
   const earned = last30.reduce((s, o) => s + orderProfit(o), 0);
@@ -24,7 +22,7 @@ export default function Overview() {
   const thisWeek = WEEKLY_PROFIT[WEEKLY_PROFIT.length - 1].v, prevWeek = WEEKLY_PROFIT[WEEKLY_PROFIT.length - 2].v;
   const change = Math.round(((thisWeek - prevWeek) / prevWeek) * 100);
   const counts = (Object.keys(STATUS) as OrderStatus[]).map((s) => [s, ORDERS.filter((o) => o.status === s).length] as const);
-  const best = PRODUCTS.filter((p) => mine.includes(p.slug)).map((p) => ({ p, sold: ORDERS.filter((o) => o.status !== "returned").reduce((n, o) => n + (o.items.find((i) => i.slug === p.slug)?.qty ?? 0), 0) }))
+  const best = PRODUCTS.filter((p) => SELLER.myProducts.includes(p.slug)).map((p) => ({ p, sold: ORDERS.filter((o) => o.status !== "returned").reduce((n, o) => n + (o.items.find((i) => i.slug === p.slug)?.qty ?? 0), 0) }))
     .sort((a, b) => b.sold * (b.p.price - b.p.smart) - a.sold * (a.p.price - a.p.smart)).slice(0, 4);
 
   return (

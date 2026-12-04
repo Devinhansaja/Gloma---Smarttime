@@ -29,6 +29,13 @@
       "when": 1796295379788,
       "tag": "0003_stock_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796359853432,
+      "tag": "0004_marketplace",
+      "breakpoints": true
     }
   ]
 }

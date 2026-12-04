@@ -76,11 +76,13 @@ The landing page, branding, footage, GSAP motion, the Ledger store design and it
 
 ## 5. Business-policy questions for human review (before launch)
 
-1. Platform margin / Smart Price rules per category (the prompt's example uses LKR 200; real values must come from Smarttime).
+1. Platform margin / Smart Price rules per category (the prompt's example uses LKR 200; real values must come from Smarttime). The development database uses LKR 200 as a labelled test value; set the real rules in `/admin/pricing` before launch.
 2. Who pays delivery: seller earnings, customer, or split? Delivery fee amounts per district.
 3. Settlement hold period after delivery and minimum withdrawal amount.
 4. Return liability rules (failed COD, damaged, wrong item) between supplier, seller, courier and platform.
-5. Whether sellers may list their **own** stock (the current "Add new product" feature) or only supplier products.
+5. Whether sellers may list their **own** stock or only supplier products. Phase 3 removed the old browser-only "Add new product" feature; a seller with stock can register as a supplier.
 6. Seller-of-record for invoices and tax (VAT/SSCL registration of Smarttime and suppliers).
 7. Data retention periods for customer addresses, NIC documents and bank details (Sri Lanka Personal Data Protection Act No. 9 of 2022).
 8. Subscription plans and prices (none are invented here).
+9. Highest price a seller may charge (today only a sanity ceiling of Rs 10,000,000 applies) and whether suppliers may set one.
+10. Whether Smarttime's own catalogue (`/shop`) should sell only products whose supplier gave a suggested retail price (current rule), and at that price.

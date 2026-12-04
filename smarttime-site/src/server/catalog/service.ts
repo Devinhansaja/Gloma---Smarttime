@@ -5,6 +5,7 @@
  * Editing the content of an approved product sends it back to pending_review; a rejected one returns to draft.
  * Changing a variant's cost price does not need a new review, but is always written to price_history.
  */
+import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { categories, organizations, priceHistory, productImages, products, productVariants } from "../db/schema";
@@ -43,8 +44,29 @@ export async function saveCategory(db: Db, actor: Actor, input: { id?: string; n
 
 // ---------------------------------------------------------------- products
 
-export type VariantInput = { id?: string; sku: string; optionLabel: string; costCents: number; weightGrams?: number | null; active?: boolean };
-export type ProductInput = { name: string; description: string; brand?: string | null; categoryId?: string | null; variants: VariantInput[] };
+export type VariantInput = {
+  id?: string; sku: string; optionLabel: string; costCents: number; weightGrams?: number | null; active?: boolean;
+  recommendedCents?: number | null; minPriceCents?: number | null;
+};
+export type Origin = "imported" | "local" | "branded";
+export type ProductInput = {
+  name: string; description: string; brand?: string | null; categoryId?: string | null; variants: VariantInput[];
+  origin?: Origin | null; warranty?: string | null; returnPolicy?: string | null; dispatchDays?: number | null;
+};
+
+/** Public address part from a product name: lower-case words joined by dashes, plus a short unique suffix. */
+export function productSlug(name: string, id: string) {
+  const base = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60).replace(/-+$/, "");
+  return `${base || "product"}-${id.replace(/-/g, "").slice(0, 8)}`;
+}
+
+const extras = (input: ProductInput) => ({
+  origin: input.origin ?? null,
+  warranty: input.warranty?.trim() || null,
+  returnPolicy: input.returnPolicy?.trim() || null,
+  dispatchDays: input.dispatchDays ?? null,
+});
+const variantPrices = (v: VariantInput) => ({ recommendedCents: v.recommendedCents ?? null, minPriceCents: v.minPriceCents ?? null });
 
 async function orgOf(db: Db | Tx, productId: string) {
   const [p] = await db.select().from(products).where(eq(products.id, productId));
@@ -57,6 +79,12 @@ function checkVariants(vs: VariantInput[]) {
   if (vs.length > 100) throw new BusinessError("A product can have up to 100 variants.", "too_many", "variants");
   const skus = vs.map((v) => v.sku.toUpperCase());
   if (new Set(skus).size !== skus.length) throw new BusinessError("Each variant needs its own SKU.", "duplicate_sku", "variants");
+  for (const v of vs) {
+    const name = v.sku.trim() || "a variant";
+    if (v.recommendedCents != null && v.recommendedCents < v.costCents) throw new BusinessError(`The suggested retail price of ${name} is below your price.`, "invalid", "variants");
+    if (v.minPriceCents != null && v.minPriceCents < v.costCents) throw new BusinessError(`The lowest allowed price of ${name} is below your price.`, "invalid", "variants");
+    if (v.minPriceCents != null && v.recommendedCents != null && v.minPriceCents > v.recommendedCents) throw new BusinessError(`The lowest allowed price of ${name} is above its suggested retail price.`, "invalid", "variants");
+  }
 }
 
 function skuError(e: unknown): never {
@@ -71,12 +99,14 @@ export async function createProduct(db: Db, actor: Actor, organizationId: string
   checkVariants(input.variants);
   try {
     const id = await db.transaction(async (tx) => {
+      const newId = randomUUID();
       const [p] = await tx.insert(products).values({
+        id: newId, slug: productSlug(input.name, newId),
         organizationId, name: input.name.trim(), description: input.description.trim(), brand: input.brand?.trim() || null,
-        categoryId: input.categoryId || null, createdBy: actor.userId,
+        categoryId: input.categoryId || null, createdBy: actor.userId, ...extras(input),
       }).returning({ id: products.id });
       for (const v of input.variants) {
-        const [row] = await tx.insert(productVariants).values({ productId: p.id, organizationId, sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null }).returning({ id: productVariants.id });
+        const [row] = await tx.insert(productVariants).values({ productId: p.id, organizationId, sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, ...variantPrices(v) }).returning({ id: productVariants.id });
         await tx.insert(priceHistory).values({ variantId: row.id, oldCents: null, newCents: v.costCents, changedBy: actor.userId, reason: "created" });
       }
       return p.id;
@@ -93,8 +123,10 @@ export async function updateProduct(db: Db, actor: Actor, productId: string, inp
   if (current.status === "archived") throw new BusinessError("Archived products can't be edited.", "archived");
   checkVariants(input.variants.filter((v) => v.active !== false));
   const now = ctx.now ?? new Date();
+  const x = extras(input);
   const contentChanged = current.name !== input.name.trim() || current.description !== input.description.trim()
-    || (current.brand ?? "") !== (input.brand?.trim() ?? "") || (current.categoryId ?? null) !== (input.categoryId || null);
+    || (current.brand ?? "") !== (input.brand?.trim() ?? "") || (current.categoryId ?? null) !== (input.categoryId || null)
+    || current.origin !== x.origin || current.warranty !== x.warranty || current.returnPolicy !== x.returnPolicy || current.dispatchDays !== x.dispatchDays;
   try {
     const result = await db.transaction(async (tx) => {
       const existing = await tx.select().from(productVariants).where(eq(productVariants.productId, productId));
@@ -106,14 +138,14 @@ export async function updateProduct(db: Db, actor: Actor, productId: string, inp
         if (v.id && !old) throw new BusinessError("A variant does not belong to this product.", "invalid", "variants");
         if (!old) {
           structural = true;
-          const [row] = await tx.insert(productVariants).values({ productId, organizationId: current.organizationId, sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true }).returning({ id: productVariants.id });
+          const [row] = await tx.insert(productVariants).values({ productId, organizationId: current.organizationId, sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true, ...variantPrices(v) }).returning({ id: productVariants.id });
           await tx.insert(priceHistory).values({ variantId: row.id, oldCents: null, newCents: v.costCents, changedBy: actor.userId, reason: "created" });
           keep.add(row.id);
           continue;
         }
         keep.add(old.id);
         if (old.sku !== v.sku.trim() || old.optionLabel !== v.optionLabel.trim() || (old.active !== (v.active ?? true))) structural = true;
-        await tx.update(productVariants).set({ sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true, updatedAt: now }).where(eq(productVariants.id, old.id));
+        await tx.update(productVariants).set({ sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true, ...variantPrices(v), updatedAt: now }).where(eq(productVariants.id, old.id));
         if (old.costCents !== v.costCents) await tx.insert(priceHistory).values({ variantId: old.id, oldCents: old.costCents, newCents: v.costCents, changedBy: actor.userId, reason: "edited" });
       }
       for (const old of existing) if (!keep.has(old.id) && old.active) {
@@ -124,7 +156,7 @@ export async function updateProduct(db: Db, actor: Actor, productId: string, inp
       const status = !needsReview ? current.status : current.status === "approved" ? "pending_review" : current.status === "rejected" ? "draft" : current.status;
       await tx.update(products).set({
         name: input.name.trim(), description: input.description.trim(), brand: input.brand?.trim() || null, categoryId: input.categoryId || null,
-        status, updatedAt: now, ...(status === "pending_review" && current.status === "approved" ? { submittedAt: now } : {}),
+        ...x, status, updatedAt: now, ...(status === "pending_review" && current.status === "approved" ? { submittedAt: now } : {}),
       }).where(eq(products.id, productId));
       return { status, reReview: status !== current.status };
     });
@@ -175,7 +207,7 @@ export async function archiveProduct(db: Db, actor: Actor, productId: string, ct
 
 export const MAX_IMAGES = 10;
 
-export async function addProductImage(db: Db, actor: Actor, productId: string, img: { storageKey: string; contentType: string; width: number; height: number; bytes: number; alt?: string }, ctx: Ctx) {
+export async function addProductImage(db: Db, actor: Actor, productId: string, img: { storageKey: string; contentType: string; width: number; height: number; bytes: number; alt?: string; tint?: string | null }, ctx: Ctx) {
   const p = await orgOf(db, productId);
   needOrg(actor, p.organizationId, "supplier.products.manage");
   const [c] = await db.select({ n: sql<number>`count(*)::int`, max: sql<number>`coalesce(max(${productImages.sortOrder}), -1)::int` }).from(productImages).where(eq(productImages.productId, productId));
@@ -211,8 +243,8 @@ export async function imageFor(db: Db, actor: Actor | null, imageId: string) {
   const [row] = await db.select({ img: productImages, status: products.status, organizationId: products.organizationId })
     .from(productImages).innerJoin(products, eq(products.id, productImages.productId)).where(eq(productImages.id, imageId));
   if (!row) return null;
-  if (row.status === "approved") return row.img;
-  if (actor && (hasPermission(actor.grants, "products.review") || actor.grants.some((g) => g.organizationId === row.organizationId))) return row.img;
+  if (row.status === "approved") return { ...row.img, isPublic: true };
+  if (actor && (hasPermission(actor.grants, "products.review") || actor.grants.some((g) => g.organizationId === row.organizationId))) return { ...row.img, isPublic: false };
   return null;
 }
 

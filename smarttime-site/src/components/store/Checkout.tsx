@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Icon } from "@/components/ui/Icons";
-import { DELIVERY_FEE, bySlug, rs } from "@/store/data";
+import { rs } from "@/store/item";
 import { useStore } from "@/store/state";
 
 const DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
@@ -26,8 +26,8 @@ export default function Checkout() {
   const [f, setF] = useState<F>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof F, string>>>({});
   const [done, setDone] = useState<{ no: string; total: number } | null>(null);
-  const lines = cart.map((l) => ({ ...l, p: bySlug(l.slug)! })).filter((l) => l.p);
-  const sub = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const lines = cart;
+  const sub = Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
   const set = (k: keyof F) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
 
   const submit = (e: React.FormEvent) => {
@@ -38,7 +38,7 @@ export default function Checkout() {
       document.getElementById(`co-${Object.keys(er)[0]}`)?.focus();
       return;
     }
-    setDone({ no: `PREVIEW-${Math.floor(1000 + Math.random() * 9000)}`, total: sub + DELIVERY_FEE });
+    setDone({ no: `PREVIEW-${Math.floor(1000 + Math.random() * 9000)}`, total: sub });
     clear();
     window.scrollTo({ top: 0 });
   };
@@ -50,7 +50,7 @@ export default function Checkout() {
           <div className="s-done__icon"><Icon id="check" size={34} /></div>
           <p className="s-label">{done.no}</p>
           <h1>That is how checkout will feel</h1>
-          <p>Total {rs(done.total)}, paid in cash on delivery.</p>
+          <p>Products {rs(done.total)} plus delivery, paid in cash on delivery.</p>
           <div className="s-note"><Icon id="shield" size={18} /><span><b>Preview only.</b> This checkout is not connected to a store yet, so no order was created and your details were not sent anywhere. They were cleared from this page.</span></div>
           <div style={{ display: "flex", gap: ".6rem", justifyContent: "center", marginTop: "1.6rem", flexWrap: "wrap" }}>
             <Link className="s-btn s-btn--ink" href="/shop">Keep browsing</Link>
@@ -115,29 +115,29 @@ export default function Checkout() {
         </label>
 
         <button className="s-btn s-btn--ink s-btn--block" type="submit" style={{ marginTop: ".6rem", height: 56 }}>
-          Place order · {rs(sub + DELIVERY_FEE)}
+          Place order · {rs(sub)} + delivery
         </button>
       </form>
 
       <aside className="s-receipt" aria-label="Order summary">
         <div className="s-receipt__head"><b>Order summary</b><span className="s-label">{lines.reduce((s, l) => s + l.qty, 0)} items</span></div>
         <ul className="s-receipt__lines">
-          {lines.map(({ p, qty }) => (
-            <li key={p.slug} className="s-receipt__line" style={{ ["--tint" as string]: p.tint }}>
-              <img src={`${p.img}-sm.webp`} alt="" width={52} height={52} />
+          {lines.map((l) => (
+            <li key={l.key} className="s-receipt__line" style={{ ["--tint" as string]: l.tint }}>
+              {l.img ? <img src={l.img} alt="" width={52} height={52} /> : <span className="s-noimg" style={{ width: 52, height: 52 }} />}
               <div>
-                <b style={{ display: "block", color: "var(--ink)", lineHeight: 1.3 }}>{p.name}</b>
-                <span className="mono" style={{ color: "var(--muted)", fontSize: ".8rem" }}>{qty} × {rs(p.price)}</span>
-                <button type="button" onClick={() => setQty(p.slug, 0)} style={{ display: "block", fontSize: ".75rem", color: "var(--muted)", textDecoration: "underline", marginTop: ".2rem" }}>Remove</button>
+                <b style={{ display: "block", color: "var(--ink)", lineHeight: 1.3 }}>{l.name}{l.option && <span style={{ fontWeight: 400 }}> · {l.option}</span>}</b>
+                <span className="mono" style={{ color: "var(--muted)", fontSize: ".8rem" }}>{l.qty} × {rs(l.price)}</span>
+                <button type="button" onClick={() => setQty(l.key, 0)} style={{ display: "block", fontSize: ".75rem", color: "var(--muted)", textDecoration: "underline", marginTop: ".2rem" }}>Remove</button>
               </div>
-              <span className="mono">{rs(p.price * qty)}</span>
+              <span className="mono">{rs(Math.round(l.price * l.qty * 100) / 100)}</span>
             </li>
           ))}
         </ul>
         <div className="s-sum">
           <div><span>Subtotal</span><span className="mono">{rs(sub)}</span></div>
-          <div><span>Delivery</span><span className="mono">{rs(DELIVERY_FEE)}</span></div>
-          <div className="total"><span>Total (cash on delivery)</span><span className="mono">{rs(sub + DELIVERY_FEE)}</span></div>
+          <div><span>Delivery</span><span>Calculated when you order</span></div>
+          <div className="total"><span>Products (cash on delivery)</span><span className="mono">{rs(sub)}</span></div>
         </div>
       </aside>
     </div>

@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { Icon } from "@/components/ui/Icons";
-import { DELIVERY_FEE, bySlug, rs } from "@/store/data";
+import { rs } from "@/store/item";
 import { useStore } from "@/store/state";
 
 export default function CartDrawer() {
   const { cart, drawer, setDrawer, setQty, remove } = useStore();
   const panel = useRef<HTMLElement>(null);
-  const lines = cart.map((l) => ({ ...l, p: bySlug(l.slug)! })).filter((l) => l.p);
-  const sub = lines.reduce((s, l) => s + l.p.price * l.qty, 0);
+  const lines = cart;
+  const sub = Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * 100) / 100;
 
   useEffect(() => {
     if (!drawer) return;
@@ -47,20 +47,21 @@ export default function CartDrawer() {
             </div>
           ) : (
             <ul>
-              {lines.map(({ p, qty }) => (
-                <li key={p.slug} className="s-line" style={{ ["--tint" as string]: p.tint }}>
-                  <img src={`${p.img}-sm.webp`} alt="" width={76} height={92} />
+              {lines.map((l) => (
+                <li key={l.key} className="s-line" style={{ ["--tint" as string]: l.tint }}>
+                  {l.img ? <img src={l.img} alt="" width={76} height={92} /> : <span className="s-noimg" style={{ width: 76, height: 92 }} />}
                   <div>
-                    <Link className="s-line__name" href={`/shop/${p.slug}`} onClick={() => setDrawer(false)}>{p.name}</Link>
+                    <Link className="s-line__name" href={l.href} onClick={() => setDrawer(false)}>{l.name}</Link>
+                    {(l.option || l.shop) && <span className="s-line__meta">{[l.option, l.shop && `from /s/${l.shop}`].filter(Boolean).join(" · ")}</span>}
                     <div className="s-line__row">
                       <div className="s-qty s-qty--sm">
-                        <button type="button" onClick={() => setQty(p.slug, qty - 1)} aria-label={`One less ${p.name}`}><Icon id="minus" size={14} /></button>
-                        <output aria-live="polite">{qty}</output>
-                        <button type="button" onClick={() => setQty(p.slug, qty + 1)} aria-label={`One more ${p.name}`}><Icon id="plus" size={14} /></button>
+                        <button type="button" onClick={() => setQty(l.key, l.qty - 1)} aria-label={`One less ${l.name}`}><Icon id="minus" size={14} /></button>
+                        <output aria-live="polite">{l.qty}</output>
+                        <button type="button" onClick={() => setQty(l.key, l.qty + 1)} aria-label={`One more ${l.name}`}><Icon id="plus" size={14} /></button>
                       </div>
-                      <b className="mono">{rs(p.price * qty)}</b>
+                      <b className="mono">{rs(Math.round(l.price * l.qty * 100) / 100)}</b>
                     </div>
-                    <button className="s-line__rm" type="button" onClick={() => remove(p.slug)}>Remove</button>
+                    <button className="s-line__rm" type="button" onClick={() => remove(l.key)}>Remove</button>
                   </div>
                 </li>
               ))}
@@ -70,8 +71,7 @@ export default function CartDrawer() {
         {lines.length > 0 && (
           <div className="s-sum">
             <div><span>Subtotal</span><span className="mono">{rs(sub)}</span></div>
-            <div><span>Delivery (cash on delivery)</span><span className="mono">{rs(DELIVERY_FEE)}</span></div>
-            <div className="total"><span>Total</span><span className="mono">{rs(sub + DELIVERY_FEE)}</span></div>
+            <div><span>Delivery (cash on delivery)</span><span>Calculated when you order</span></div>
             <Link className="s-btn s-btn--ink s-btn--block" href="/checkout" onClick={() => setDrawer(false)} style={{ marginTop: ".6rem" }}>
               Checkout <Icon id="check" size={16} />
             </Link>

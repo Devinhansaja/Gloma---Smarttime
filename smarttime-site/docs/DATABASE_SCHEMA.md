@@ -12,6 +12,7 @@ Conventions: UUID primary keys (`gen_random_uuid()`), `timestamptz` in UTC (show
 | `0001_roles_and_audit.sql` | Seeds the 10 roles; triggers that block UPDATE, DELETE and TRUNCATE on `audit_logs` |
 | `0002_catalog_inventory.sql` | Catalogue and inventory tables below |
 | `0003_stock_ledger.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `stock_movements` |
+| `0004_marketplace.sql` | Phase 3 tables and columns below. Adds `products.slug` as nullable, fills it from the name and id, then makes it NOT NULL, so existing rows migrate safely |
 
 ## Tables (Phase 1)
 
@@ -47,10 +48,24 @@ Money columns are `bigint` integer cents (LKR). Every catalogue and stock row ca
 
 Stock changes run one guarded `UPDATE … WHERE on_hand + delta >= reserved` and write the movement in the same transaction, so concurrent changes cannot oversell (covered by a concurrency test).
 
+## Tables and columns (Phase 3)
+
+| Table / column | Purpose | Key constraints |
+|---|---|---|
+| `pricing_rules` | Smart Price margins | `scope` ∈ global, category, supplier with the matching target id; `fee_type` ∈ fixed (`fixed_cents >= 0`) or percent (`percent_bp` 0–10000, optional `min_fee_cents` ≤ `max_fee_cents`); `starts_at`, `ended_at` (after start), creator, ender. Partial unique index: one active rule per target. Rules are ended, never edited or deleted |
+| `shop_listings` | A product in a seller's shop | Unique (shop, product); own `title`, `description`, `featured`; `removed_at` (removal keeps the row); FKs `RESTRICT` |
+| `listing_prices` | Seller's price per option | PK (listing, variant); `price_cents > 0`; cascades with the listing |
+| `products.slug`, `origin`, `warranty`, `return_policy`, `dispatch_days` | Public page address and product facts | `slug` unique, `^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$`, never changes after creation; `origin` ∈ imported, local, branded; `dispatch_days` 0–60 |
+| `product_variants.recommended_cents`, `min_price_cents` | Supplier's suggested retail and lowest allowed price | Both optional, > 0; checked on save: at or above the supplier price, lowest ≤ suggested |
+| `product_images.tint` | Background colour behind the photo | Computed from the photo |
+| `shops.logo_key`, `cover_key`, `brand_color`, `contact_phone`, `contact_email`, `whatsapp`, `facebook_url`, `instagram_url`, `tiktok_url`, `return_policy`, `delivery_policy` | Storefront settings | `brand_color` `^#[0-9a-f]{6}$`; links validated in the service (https on the named site only) |
+
+Smart Price, the lowest allowed price and availability are computed when read, never stored, so a rule change or a stock change applies at once.
+
 ## Roles
 
 `super_admin`, `platform_admin`, `finance_officer`, `support_officer` (staff), `supplier_owner`, `supplier_staff`, `warehouse_operator` (scoped to an organisation), `seller` (scoped to a shop), `customer`, `courier_operator`.
 
 ## Coming in later phases
 
-Stock reservations, orders (orders, items with price snapshots, events, fulfilment groups), shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.
+Stock reservations (the `reserved` column already exists), orders (orders, items with price snapshots, events, fulfilment groups), shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.

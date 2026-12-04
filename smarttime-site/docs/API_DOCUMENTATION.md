@@ -35,11 +35,23 @@ All return form state (`ok`, `error`, field `errors`, optional `code`). Services
 | `saveWarehouseAction`, `adjustStockAction` | `src/server/inventory/actions.ts` | supplier owner, staff or warehouse operator | Note required for adjustment, damage and correction |
 | `userStatusAction`, `resetMfaAction`, `reviewShopAction` | `src/server/admin/actions.ts` | `users.manage` / `sellers.review` | Reason required to suspend |
 
+## Phase 3 server actions
+
+| Action | File | Permission | Notes |
+|---|---|---|---|
+| `setRuleAction`, `endRuleAction` | `src/server/pricing/actions.ts` | `pricing.manage` | `scope`, `feeType`, `amount` (rupees or percent, up to 2 decimals), `categoryId` / `organizationId`, `minFee`, `maxFee`, `note`. Setting a rule ends the active rule for the same target |
+| `addListingAction`, `updateListingAction` | `src/server/marketplace/actions.ts` | `seller.products.manage` on that shop | `prices` is JSON `[{variantId, price}]` in rupees, one per active option; every price is checked on the server against the Smart Price and supplier minimum (the browser's figures are never trusted). Update also takes `title`, `description`, `featured` |
+| `removeListingAction` | same | same | Hides the product; adding it again restores the listing |
+| `saveShopSettingsAction` | same | `seller.shop.manage` on that shop | Name, description, brand colour, contacts, social links, delivery and returns text |
+| `uploadShopImageAction`, `removeShopImageAction` | same | same | `kind` ∈ logo (at least 200 × 200, cropped square 512) or cover (at least 1000 × 300, cropped 2400 × 800); JPEG, PNG or WebP, re-encoded to WebP |
+
 ## Route handlers
 
 | Route | Access | Response |
 |---|---|---|
-| `GET /media/products/[imageId]` | Public if the product is approved; otherwise the owning organisation and product reviewers | WebP, `Cache-Control` public or private accordingly |
+| `GET /media/products/[imageId]` | Public if the product is approved; otherwise the owning organisation and product reviewers | Original WebP; `[imageId].webp` a 1200 px copy, `[imageId]-sm.webp` a 600 px copy (made once and kept); `?download=1` as an attachment. `Cache-Control` public or private accordingly |
+| `GET /media/shops/[shopId]/logo`, `/cover` | Public if the shop is approved; otherwise only its seller | WebP |
+| `GET /sitemap.xml` | Public | Catalogue, approved shops and their products, from the database |
 | `GET /media/documents/[documentId]` | Owning organisation and `suppliers.review`; 401 signed out, 403 otherwise | Original file as an attachment, `nosniff`; each download audited |
 | `GET /supplier/products/import/template` | Supplier portal | CSV template |
 
@@ -53,6 +65,9 @@ All return form state (`ok`, `error`, field `errors`, optional `code`). Services
 | `/supplier`, `/supplier/verification`, `/supplier/products/**`, `/supplier/inventory` | `supplier.access`; shows only the user's own organisation |
 | `/supplier-signup` | Public |
 | `/admin/suppliers`, `/admin/products`, `/admin/categories`, `/admin/sellers`, `/admin/users`, `/admin/audit-logs` | Staff with the matching permission (+ two-step) |
+| `/shop`, `/shop/[slug]`, `/s/[handle]`, `/s/[handle]/[slug]` | Public; unknown products and unapproved shops are 404 |
+| `/seller/products` (`?tab=discover`, `q`, `cat`, `sort`, `stock`), `/seller/shop` | `seller.access`, own shop only |
+| `/admin/pricing` (`?history=1`) | `pricing.manage` (+ two-step) |
 | `/dev/outbox` | Development only |
 
 ## Service functions (for later API routes)

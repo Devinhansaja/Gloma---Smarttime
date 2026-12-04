@@ -36,7 +36,7 @@ Work happens on feature branches, never directly on `main`. Each phase ends with
 ### Phase 2: supplier and admin systems ← done (see IMPLEMENTATION_STATUS.md)
 Supplier registration + verification statuses, admin review queue, supplier dashboard, product management with variants and images, approval queue, CSV import, price history, warehouses, inventory balances, admin portal shell (users, sellers, suppliers, products, categories, audit log).
 
-### Phase 3: seller and marketplace
+### Phase 3: seller and marketplace ← done (see IMPLEMENTATION_STATUS.md)
 Seller onboarding with approval, pricing engine (configurable fixed/% rules, Smart Price, permitted price range), Discover / My shop sourcing, storefront settings, `/shop` and `/s/[handle]` on the database.
 
 ### Phase 4: orders

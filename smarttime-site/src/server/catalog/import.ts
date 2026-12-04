@@ -3,6 +3,7 @@
  * unless the whole file is valid. Rows with the same product_name become variants of one product.
  * Imported products start as drafts (they still need photos and a review).
  */
+import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Db } from "../db/open";
 import { categories, priceHistory, products, productVariants, warehouses } from "../db/schema";
@@ -11,8 +12,9 @@ import { BusinessError, needOrg, type Actor } from "../auth/actor";
 import { csvRecords } from "../lib/csv";
 import { parseLkr } from "../lib/money";
 import { applyMovement } from "../inventory/service";
+import { productSlug } from "./service";
 
-export const IMPORT_COLUMNS = ["product_name", "category", "description", "brand", "sku", "option", "cost_price", "weight_grams", "warehouse_code", "opening_stock"] as const;
+export const IMPORT_COLUMNS = ["product_name", "category", "description", "brand", "sku", "option", "cost_price", "recommended_price", "min_price", "weight_grams", "warehouse_code", "opening_stock"] as const;
 export const REQUIRED_COLUMNS = ["product_name", "sku", "cost_price"] as const;
 export const MAX_IMPORT_ROWS = 2000;
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
@@ -21,7 +23,7 @@ const SKU = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export type ImportError = { row: number; message: string };
 export type ImportResult = { ok: true; products: number; variants: number; stockRows: number } | { ok: false; errors: ImportError[] };
 
-type Row = { line: number; name: string; category: string; description: string; brand: string; sku: string; option: string; cost: number; weight: number | null; warehouse: string; stock: number };
+type Row = { line: number; name: string; category: string; description: string; brand: string; sku: string; option: string; cost: number; recommended: number | null; minPrice: number | null; weight: number | null; warehouse: string; stock: number };
 
 export async function importProductsCsv(db: Db, actor: Actor, organizationId: string, text: string, ctx: Ctx): Promise<ImportResult> {
   needOrg(actor, organizationId, "supplier.products.manage");
@@ -46,12 +48,21 @@ export async function importProductsCsv(db: Db, actor: Actor, organizationId: st
     else seenSku.set(sku.toUpperCase(), line);
     const cost = parseLkr(r.cost_price);
     if (cost === null || cost <= 0) err(`cost_price "${r.cost_price ?? ""}" is not a valid amount (e.g. 1250 or 1250.50).`);
+    const optional = (col: "recommended_price" | "min_price") => {
+      if (!r[col]) return null;
+      const c = parseLkr(r[col]);
+      if (!c) { err(`${col} "${r[col]}" is not a valid amount; leave it empty if not needed.`); return null; }
+      if (cost && c < cost) err(`${col} is below cost_price.`);
+      return c;
+    };
+    const recommended = optional("recommended_price"), minPrice = optional("min_price");
+    if (recommended && minPrice && minPrice > recommended) err("min_price is above recommended_price.");
     let weight: number | null = null;
     if (r.weight_grams) { weight = Number(r.weight_grams); if (!Number.isInteger(weight) || weight <= 0) err("weight_grams must be a whole number above zero."); }
     let stock = 0;
     if (r.opening_stock) { stock = Number(r.opening_stock); if (!Number.isInteger(stock) || stock < 0 || stock > 1_000_000) err("opening_stock must be a whole number from 0."); }
     if (stock > 0 && !r.warehouse_code) err("opening_stock needs a warehouse_code.");
-    rows.push({ line, name, category: (r.category ?? "").toLowerCase(), description: r.description ?? "", brand: r.brand ?? "", sku, option: r.option ?? "", cost: cost ?? 0, weight, warehouse: (r.warehouse_code ?? "").toUpperCase(), stock });
+    rows.push({ line, name, category: (r.category ?? "").toLowerCase(), description: r.description ?? "", brand: r.brand ?? "", sku, option: r.option ?? "", cost: cost ?? 0, recommended, minPrice, weight, warehouse: (r.warehouse_code ?? "").toUpperCase(), stock });
   });
 
   // Look-ups against the database: categories, warehouses, SKUs already in use.
@@ -86,12 +97,13 @@ export async function importProductsCsv(db: Db, actor: Actor, organizationId: st
   await db.transaction(async (tx) => {
     for (const g of groups.values()) {
       const first = g[0];
+      const newId = randomUUID();
       const [p] = await tx.insert(products).values({
-        organizationId, name: first.name.trim(), description: g.find((r) => r.description)?.description ?? "", brand: g.find((r) => r.brand)?.brand || null,
+        id: newId, slug: productSlug(first.name, newId), organizationId, name: first.name.trim(), description: g.find((r) => r.description)?.description ?? "", brand: g.find((r) => r.brand)?.brand || null,
         categoryId: catId.get(g.find((r) => r.category)?.category ?? "") ?? null, createdBy: actor.userId,
       }).returning({ id: products.id });
       for (const r of g) {
-        const [v] = await tx.insert(productVariants).values({ productId: p.id, organizationId, sku: r.sku, optionLabel: r.option, costCents: r.cost, weightGrams: r.weight }).returning({ id: productVariants.id });
+        const [v] = await tx.insert(productVariants).values({ productId: p.id, organizationId, sku: r.sku, optionLabel: r.option, costCents: r.cost, recommendedCents: r.recommended, minPriceCents: r.minPrice, weightGrams: r.weight }).returning({ id: productVariants.id });
         await tx.insert(priceHistory).values({ variantId: v.id, newCents: r.cost, changedBy: actor.userId, reason: "import" });
         variants++;
         if (r.stock > 0) { await applyMovement(tx, { variantId: v.id, warehouseId: whId.get(r.warehouse)!, delta: r.stock, reason: "import", note: null, actorUserId: actor.userId }); stockRows++; }
@@ -104,6 +116,6 @@ export async function importProductsCsv(db: Db, actor: Actor, organizationId: st
 
 export const IMPORT_TEMPLATE = [
   IMPORT_COLUMNS.join(","),
-  'Steel Water Bottle 750 ml,kitchen,"Double-wall steel bottle, keeps drinks cold for 12 hours.",Example Brand,BOTTLE-750-BLK,Black,1450.00,420,MAIN,25',
-  "Steel Water Bottle 750 ml,,,,BOTTLE-750-WHT,White,1450.00,420,MAIN,10",
+  'Steel Water Bottle 750 ml,kitchen,"Double-wall steel bottle, keeps drinks cold for 12 hours.",Example Brand,BOTTLE-750-BLK,Black,1450.00,2490.00,1990.00,420,MAIN,25',
+  "Steel Water Bottle 750 ml,,,,BOTTLE-750-WHT,White,1450.00,2490.00,,420,MAIN,10",
 ].join("\r\n") + "\r\n";

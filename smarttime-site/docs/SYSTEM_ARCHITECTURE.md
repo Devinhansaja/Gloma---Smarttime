@@ -28,9 +28,11 @@ Browser ──► Next.js (App Router, React 19)
 | Pages | `src/app` | Read data through server code; protected layouts call `requirePermission`. |
 | Client components | `src/components` | Never trusted. Client-side validation is a convenience only. |
 | Server actions | `src/server/*/actions.ts` | Validate input, call the service through `attempt()` (maps business errors to form state), set cookies, redirect. |
-| Services | `src/server/{auth,supplier,catalog,inventory,admin}/service.ts` | Framework-free functions taking the `db` handle and an `Actor` (user + grants); every function checks its own permission and tenant scope; tested directly. |
+| Services | `src/server/{auth,supplier,catalog,inventory,admin,pricing,marketplace}/service.ts` | Framework-free functions taking the `db` handle and an `Actor` (user + grants); every function checks its own permission and tenant scope; tested directly. |
 | Files | `src/server/lib/files.ts` | Storage adapter (`put` / `get` / `remove`) on local disk under `STORAGE_DIR`; image processing with sharp; document sniffing. |
 | Media routes | `src/app/media/**` | Stream stored files after the same access checks as the pages. |
+| Pricing engine | `src/server/pricing/engine.ts` | Pure integer-cent functions: rule resolution (supplier → category and its parents → global), Smart Price, lowest selling price, seller breakdown. No database, fully unit-tested. |
+| Marketplace | `src/server/marketplace/` | `service.ts` loads sellable products (approved product and supplier, stock, Smart Price) and enforces listing rules; `views.ts` builds the public `StoreItem` without confidential figures; `pages.ts` feeds the store pages. |
 | RBAC | `src/server/auth/rbac.ts` | Pure functions: role → permissions, tenant scope checks. |
 | Data | `src/server/db` | Drizzle schema, SQL migrations in `drizzle/`. |
 
@@ -43,7 +45,7 @@ Browser ──► Next.js (App Router, React 19)
 
 ## Existing front end
 
-The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; its orders, products and payouts remain sample data (marked on screen) until Phases 3–6.
+The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; Since Phase 3 the store (`/shop`, `/s/[handle]`) and the seller's Products and My shop pages read the database; the cart keeps a snapshot of what was shown and the server will re-price it at checkout (Phase 4). Seller orders, payouts and invoices remain sample data (marked on screen) until Phases 4–6.
 
 ## Environments
 

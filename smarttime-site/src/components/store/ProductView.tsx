@@ -3,102 +3,126 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import ProductCard, { ProductImg } from "./ProductCard";
+import ProductCard, { ProductImg, lineFor } from "./ProductCard";
 import { Icon } from "@/components/ui/Icons";
-import { DELIVERY_FEE, ORIGINS, PRODUCTS, catLabel, productNo, rs, type Product } from "@/store/data";
+import { ORIGINS } from "@/store/data";
+import { marginPct, rs, type StoreItem } from "@/store/item";
 import { useStore } from "@/store/state";
 
-export default function ProductView({ p }: { p: Product }) {
-  const { add, setDrawer, mine, toggleMine, prices, setPrice, ready } = useStore();
+const days = (n: number | null) => (n === null ? null : n === 0 ? "Same day" : `${n} working day${n === 1 ? "" : "s"}`);
+
+/**
+ * One product, in Smarttime's catalogue (/shop/[slug]) or a seller's shop (/s/[handle]/[slug]).
+ * `back` is where the breadcrumb starts (the catalogue or the shop).
+ */
+export default function ProductView({ p, related, back }: { p: StoreItem; related: StoreItem[]; back: { href: string; label: string } }) {
+  const { add, setDrawer, seller, canSeeSmart } = useStore();
   const router = useRouter();
+  const firstInStock = p.variants.find((v) => v.stock > 0) ?? p.variants[0];
+  const [vid, setVid] = useState(firstInStock.id);
+  const v = p.variants.find((x) => x.id === vid) ?? firstInStock;
   const [qty, setQty] = useState(1);
+  const [photo, setPhoto] = useState(0);
   const [added, setAdded] = useState(false);
   const [zoom, setZoom] = useState(false);
   const [copied, setCopied] = useState(false);
   const [url, setUrl] = useState("");
   const frame = useRef<HTMLDivElement>(null);
-
-  // margin studio: the seller picks a selling price between cost + 5% and catalogue price + 30%
-  const min = Math.ceil((p.smart * 1.05) / 50) * 50;
-  const max = Math.floor((p.price * 1.3) / 50) * 50;
-  const [sell, setSell] = useState(p.price);
-  useEffect(() => { if (ready && prices[p.slug]) setSell(prices[p.slug]); }, [ready, prices, p.slug]);
   useEffect(() => setUrl(window.location.href), []);
-  const prof = sell - p.smart;
-  const pct = Math.round((prof / sell) * 100);
-  const inShop = mine.includes(p.slug);
+  useEffect(() => setQty((n) => Math.max(1, Math.min(n, v.stock || 1))), [v]);
 
-  const off = p.was ? Math.round(((p.was - p.price) / p.was) * 100) : 0;
-  const stockPct = Math.min(100, Math.round((p.stock / 60) * 100));
-  const related = [...PRODUCTS.filter((x) => x.category === p.category && x.slug !== p.slug), ...PRODUCTS.filter((x) => x.category !== p.category && x.origin === p.origin)].slice(0, 4);
+  // Seller calculator: from the Smart Price up to twice the suggested price.
+  const smart = v.smart;
+  const [sell, setSell] = useState(v.price);
+  useEffect(() => setSell(v.price), [v]);
+  const prof = smart !== undefined ? Math.round((sell - smart) * 100) / 100 : 0;
 
+  const stockPct = Math.min(100, Math.round((v.stock / 60) * 100));
+  const img = p.images[photo];
   const onMove = (e: React.MouseEvent) => {
     const r = frame.current!.getBoundingClientRect();
-    frame.current!.querySelector("img")!.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`;
+    const el = frame.current!.querySelector("img");
+    if (el) el.style.transformOrigin = `${((e.clientX - r.left) / r.width) * 100}% ${((e.clientY - r.top) / r.height) * 100}%`;
   };
-  const share = `${p.name}: ${rs(p.price)}`;
+  const share = `${p.name}: ${rs(v.price)}`;
+  const buy = (go: boolean) => {
+    add(lineFor(p, v), qty);
+    if (go) return router.push("/checkout");
+    setAdded(true); setDrawer(true); window.setTimeout(() => setAdded(false), 1600);
+  };
 
   return (
     <div className="s-wrap">
       <nav className="s-crumbs" aria-label="Breadcrumb">
-        <Link href="/shop">Catalogue</Link><span aria-hidden="true">/</span>
-        <Link href={`/shop?cat=${p.category}`}>{catLabel(p.category)}</Link><span aria-hidden="true">/</span>
-        <span aria-current="page">No. {productNo(p)}</span>
+        <Link href={back.href}>{back.label}</Link><span aria-hidden="true">/</span>
+        {!p.shop && p.category ? <><Link href={`/shop?cat=${p.category}`}>{p.categoryLabel}</Link><span aria-hidden="true">/</span></> : <><span>{p.categoryLabel}</span><span aria-hidden="true">/</span></>}
+        <span aria-current="page">No. {p.no}</span>
       </nav>
 
       <div className="s-pd">
         <div className="s-pd__media">
-          <div
-            ref={frame}
-            className="s-frame"
-            style={{ ["--tint" as string]: p.tint }}
-            data-zoom={zoom}
-            onMouseEnter={() => setZoom(true)}
-            onMouseLeave={() => setZoom(false)}
-            onMouseMove={onMove}
-          >
-            <ProductImg p={p} sizes="(max-width: 900px) 100vw, 55vw" priority />
-            <span className="s-frame__no">No. {productNo(p)}</span>
-            <span className="s-frame__hint" aria-hidden="true">Hover to zoom</span>
+          <div ref={frame} className="s-frame" style={{ ["--tint" as string]: p.tint }} data-zoom={zoom}
+            onMouseEnter={() => setZoom(true)} onMouseLeave={() => setZoom(false)} onMouseMove={onMove}>
+            <ProductImg p={p} base={img} sizes="(max-width: 900px) 100vw, 55vw" priority />
+            <span className="s-frame__no">No. {p.no}</span>
+            {img && <span className="s-frame__hint" aria-hidden="true">Hover to zoom</span>}
           </div>
+          {p.images.length > 1 && (
+            <div className="s-thumbs" role="group" aria-label="Photos">
+              {p.images.map((im, i) => (
+                <button key={im.base} type="button" aria-pressed={i === photo} onClick={() => setPhoto(i)} aria-label={`Photo ${i + 1} of ${p.images.length}`}>
+                  <img src={`${im.base}-sm.webp`} alt="" width={72} height={72} loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
           <div className="s-tags">
-            <span className="s-tag">{ORIGINS[p.origin].label}{ORIGINS[p.origin].si ? ` · ${ORIGINS[p.origin].si}` : ""}</span>
-            <span className="s-tag">{catLabel(p.category)}</span>
+            {p.origin && <span className="s-tag">{ORIGINS[p.origin].label}{ORIGINS[p.origin].si ? ` · ${ORIGINS[p.origin].si}` : ""}</span>}
+            <span className="s-tag">{p.categoryLabel}</span>
+            {p.brand && <span className="s-tag">{p.brand}</span>}
             <span className="s-tag">Cash on delivery</span>
           </div>
         </div>
 
         <div>
-          <p className="s-label">{catLabel(p.category)}</p>
+          <p className="s-label">{p.shop ? `Sold by ${p.shop.name}` : p.categoryLabel}</p>
           <h1 style={{ marginTop: ".5rem" }}>{p.name}</h1>
           <p className="s-pd__blurb">{p.blurb}</p>
 
-          <div className="s-price">
-            <b>{rs(p.price)}</b>
-            {p.was && <s>{rs(p.was)}</s>}
-            {off > 0 && <span className="s-save">Save {off}%</span>}
-          </div>
+          <div className="s-price"><b>{rs(v.price)}</b></div>
+
+          {p.variants.length > 1 && (
+            <fieldset className="s-opts">
+              <legend className="s-label">Option</legend>
+              {p.variants.map((x) => (
+                <label key={x.id} className="s-opt" data-off={x.stock <= 0}>
+                  <input type="radio" name="variant" value={x.id} checked={x.id === v.id} onChange={() => setVid(x.id)} />
+                  <span>{x.label}<small>{rs(x.price)}{x.stock <= 0 ? " · sold out" : ""}</small></span>
+                </label>
+              ))}
+            </fieldset>
+          )}
 
           <div className="s-facts">
             <div>
               <span className="s-label">Stock</span>
-              <b>{p.stock} available</b>
+              <b>{v.stock > 0 ? `${v.stock} available` : "Sold out"}</b>
               <div className="s-meter" aria-hidden="true"><span style={{ width: `${stockPct}%` }} /></div>
             </div>
             <div><span className="s-label">Warranty</span><b>{p.warranty ?? "No warranty"}</b></div>
-            <div><span className="s-label">Delivery</span><b>{rs(DELIVERY_FEE)} · COD</b></div>
+            <div><span className="s-label">Dispatch</span><b>{days(p.dispatchDays) ?? "Cash on delivery"}</b></div>
           </div>
 
           <div className="s-buy">
             <div className="s-qty">
               <button type="button" onClick={() => setQty((n) => Math.max(1, n - 1))} aria-label="One less"><Icon id="minus" size={16} /></button>
               <output aria-live="polite" aria-label="Quantity">{qty}</output>
-              <button type="button" onClick={() => setQty((n) => Math.min(p.stock, n + 1))} aria-label="One more"><Icon id="plus" size={16} /></button>
+              <button type="button" onClick={() => setQty((n) => Math.min(Math.max(1, v.stock), 20, n + 1))} aria-label="One more"><Icon id="plus" size={16} /></button>
             </div>
-            <button className="s-btn s-btn--ink" type="button" onClick={() => { add(p.slug, qty); setAdded(true); setDrawer(true); window.setTimeout(() => setAdded(false), 1600); }}>
-              <Icon id={added ? "check" : "bag"} size={18} /> {added ? "Added to cart" : "Add to cart"}
+            <button className="s-btn s-btn--ink" type="button" disabled={v.stock <= 0} onClick={() => buy(false)}>
+              <Icon id={added ? "check" : "bag"} size={18} /> {v.stock <= 0 ? "Sold out" : added ? "Added to cart" : "Add to cart"}
             </button>
-            <button className="s-btn s-btn--blue" type="button" onClick={() => { add(p.slug, qty); router.push("/checkout"); }}>Buy now</button>
+            <button className="s-btn s-btn--blue" type="button" disabled={v.stock <= 0} onClick={() => buy(true)}>Buy now</button>
           </div>
 
           <div className="s-share">
@@ -110,49 +134,48 @@ export default function ProductView({ p }: { p: Product }) {
             </button>
           </div>
 
-          <section className="s-studio" aria-labelledby="studio-title">
-            <div className="s-studio__head">
-              <div>
-                <p className="s-label">For sellers · Margin studio</p>
-                <h2 id="studio-title">Set your price, see your profit</h2>
+          {canSeeSmart && seller && smart !== undefined && (
+            <section className="s-studio" aria-labelledby="studio-title">
+              <div className="s-studio__head">
+                <div>
+                  <p className="s-label">For sellers · Margin calculator</p>
+                  <h2 id="studio-title">Try a price, see your margin</h2>
+                </div>
+                <Icon id="coins" size={30} />
               </div>
-              <Icon id="coins" size={30} />
-            </div>
-            <div className="s-studio__row">
-              <div><span className="s-label">Smart Price</span><b>{rs(p.smart)}</b></div>
-              <div><span className="s-label">You sell at</span><b>{rs(sell)}</b></div>
-              <div><span className="s-label">Your profit</span><b className="up">{rs(prof)} · {pct}%</b></div>
-            </div>
-            <label className="sr-only" htmlFor="studio-range">Your selling price</label>
-            <input id="studio-range" className="s-range" type="range" min={min} max={max} step={50} value={sell}
-              onChange={(e) => setSell(Number(e.target.value))} aria-valuetext={`${rs(sell)}, profit ${rs(prof)}`} />
-            <div className="s-range__ends"><span>{rs(min)}</span><span>Catalogue {rs(p.price)}</span><span>{rs(max)}</span></div>
-            <div className="s-studio__foot">
-              <p>Sell 10 of these and you keep <b className="mono">{rs(prof * 10)}</b>.</p>
-              <button
-                type="button"
-                className={`s-btn s-btn--sm ${inShop ? "s-btn--done" : "s-btn--line"}`}
-                onClick={() => { setPrice(p.slug, sell); if (!inShop) toggleMine(p.slug); }}
-              >
-                <Icon id={inShop ? "check" : "store"} size={16} /> {inShop ? `In your shop at ${rs(prices[p.slug] ?? p.price)}` : "Add to my shop"}
-              </button>
-            </div>
-          </section>
+              <div className="s-studio__row">
+                <div><span className="s-label">Smart Price</span><b>{rs(smart)}</b></div>
+                <div><span className="s-label">You sell at</span><b>{rs(sell)}</b></div>
+                <div><span className="s-label">Your margin</span><b className="up">{rs(prof)} · {marginPct(sell, smart)}%</b></div>
+              </div>
+              <label className="sr-only" htmlFor="studio-range">Selling price to try</label>
+              <input id="studio-range" className="s-range" type="range" min={Math.ceil(smart)} max={Math.max(Math.ceil(smart) + 50, Math.round(v.price * 2))} step={10} value={sell}
+                onChange={(e) => setSell(Number(e.target.value))} aria-valuetext={`${rs(sell)}, margin ${rs(prof)}`} />
+              <div className="s-range__ends"><span>{rs(Math.ceil(smart))}</span><span>Shown here {rs(v.price)}</span><span>{rs(Math.max(Math.ceil(smart) + 50, Math.round(v.price * 2)))}</span></div>
+              <div className="s-studio__foot">
+                <p>Before delivery and other fees. The supplier may set a higher lowest price.</p>
+                <Link className="s-btn s-btn--sm s-btn--line" href={`/seller/products?tab=discover&q=${encodeURIComponent(p.name)}`}><Icon id="store" size={16} /> Add in Seller hub</Link>
+              </div>
+            </section>
+          )}
 
-          <ol className="s-details" aria-label="Details">
-            {p.details.map((d, i) => <li key={d}><span>{String(i + 1).padStart(2, "0")}</span>{d}</li>)}
-          </ol>
+          {p.details.length > 0 && (
+            <ol className="s-details" aria-label="Details">
+              {p.details.map((d, i) => <li key={`${i}-${d}`}><span>{String(i + 1).padStart(2, "0")}</span>{d}</li>)}
+            </ol>
+          )}
+          {p.returnPolicy && <p className="s-policy"><b>Returns:</b> {p.returnPolicy}</p>}
         </div>
       </div>
 
       {related.length > 0 && (
         <section className="s-section">
           <div className="s-section__head">
-            <h2>You may also like</h2>
-            <Link className="s-btn s-btn--line s-btn--sm" href={`/shop?cat=${p.category}`}>More in {catLabel(p.category)}</Link>
+            <h2>{p.shop ? `More from ${p.shop.name}` : "You may also like"}</h2>
+            <Link className="s-btn s-btn--line s-btn--sm" href={p.shop ? `/s/${p.shop.handle}` : `/shop?cat=${p.category}`}>{p.shop ? "Whole shop" : `More in ${p.categoryLabel}`}</Link>
           </div>
           <div className="s-grid s-grid--4">
-            {related.map((x) => <ProductCard key={x.slug} p={x} />)}
+            {related.map((x) => <ProductCard key={x.id} p={x} />)}
           </div>
         </section>
       )}

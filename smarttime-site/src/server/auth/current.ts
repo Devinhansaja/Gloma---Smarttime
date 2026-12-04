@@ -22,3 +22,12 @@ export async function supplierContext() {
   const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
   return { auth, actor: actorOf(auth), org, db };
 }
+
+/** The seller's shop (first shop grant) for seller hub pages. `shop` is null for a seller without a shop. */
+export async function sellerContext() {
+  const auth = await requirePermission("seller.access", "/seller");
+  const shopId = auth.grants.find((g) => g.role === "seller" && g.shopId)?.shopId;
+  const db = await getDb();
+  const [shop] = shopId ? await db.select().from(shops).where(eq(shops.id, shopId)) : [];
+  return { auth, actor: actorOf(auth), shop: shop ?? null, db };
+}

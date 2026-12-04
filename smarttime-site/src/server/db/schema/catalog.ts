@@ -49,14 +49,20 @@ export const categories = pgTable("categories", {
 ]);
 
 export const productStatus = pgEnum("product_status", ["draft", "pending_review", "approved", "rejected", "archived"]);
+export const productOrigin = pgEnum("product_origin", ["imported", "local", "branded"]);
 
 export const products = pgTable("products", {
   id: uuid("id").primaryKey().defaultRandom(),
   organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "restrict" }),
   categoryId: uuid("category_id").references(() => categories.id, { onDelete: "set null" }),
   name: text("name").notNull(),
+  slug: text("slug").notNull(), // public address: /shop/[slug] and /s/[handle]/[slug]
   description: text("description").notNull().default(""),
   brand: text("brand"),
+  origin: productOrigin("origin"),
+  warranty: text("warranty"), // e.g. "1 year supplier warranty"
+  returnPolicy: text("return_policy"),
+  dispatchDays: integer("dispatch_days"), // working days from order to hand-over to the courier
   status: productStatus("status").notNull().default("draft"),
   reviewNote: text("review_note"), // reason given by the reviewer on rejection
   submittedAt: ts("submitted_at"),
@@ -68,6 +74,9 @@ export const products = pgTable("products", {
 }, (t) => [
   index("products_org_idx").on(t.organizationId, t.status),
   index("products_status_idx").on(t.status, t.submittedAt),
+  uniqueIndex("products_slug_uq").on(t.slug),
+  check("products_slug_format", sql`${t.slug} ~ '^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$'`),
+  check("products_dispatch_days_range", sql`${t.dispatchDays} IS NULL OR ${t.dispatchDays} BETWEEN 0 AND 60`),
 ]);
 
 export const productVariants = pgTable("product_variants", {
@@ -77,6 +86,8 @@ export const productVariants = pgTable("product_variants", {
   sku: text("sku").notNull(),
   optionLabel: text("option_label").notNull().default(""), // e.g. "Black / Large"; empty for single-variant products
   costCents: cents("cost_cents").notNull(), // supplier's price to Smarttime
+  recommendedCents: cents("recommended_cents"), // suggested retail price (also the /shop price)
+  minPriceCents: cents("min_price_cents"), // lowest selling price the supplier permits, if any
   weightGrams: integer("weight_grams"),
   active: boolean("active").notNull().default(true),
   createdAt: created(),
@@ -85,6 +96,8 @@ export const productVariants = pgTable("product_variants", {
   uniqueIndex("product_variants_sku_uq").on(t.organizationId, sql`upper(${t.sku})`), // case-insensitive per supplier
   index("product_variants_product_idx").on(t.productId),
   check("product_variants_cost_positive", sql`${t.costCents} > 0`),
+  check("product_variants_recommended_positive", sql`${t.recommendedCents} IS NULL OR ${t.recommendedCents} > 0`),
+  check("product_variants_min_price_positive", sql`${t.minPriceCents} IS NULL OR ${t.minPriceCents} > 0`),
   check("product_variants_weight_positive", sql`${t.weightGrams} IS NULL OR ${t.weightGrams} > 0`),
   check("product_variants_sku_format", sql`${t.sku} ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'`),
 ]);
@@ -99,6 +112,7 @@ export const productImages = pgTable("product_images", {
   bytes: integer("bytes").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
   alt: text("alt").notNull().default(""),
+  tint: text("tint"), // dominant colour (#rrggbb), used as the card backdrop
   createdAt: created(),
 }, (t) => [index("product_images_product_idx").on(t.productId, t.sortOrder)]);
 

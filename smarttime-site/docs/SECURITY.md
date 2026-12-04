@@ -1,6 +1,6 @@
 # Security
 
-What Phases 1 and 2 implement, and what is still open. Report anything that looks wrong to the Smarttime owner before launch.
+What Phases 1 to 3 implement, and what is still open. Report anything that looks wrong to the Smarttime owner before launch.
 
 ## Authentication
 
@@ -40,9 +40,19 @@ What Phases 1 and 2 implement, and what is still open. Report anything that look
 
 Stock changes are a single guarded UPDATE plus an append-only `stock_movements` row in one transaction; a trigger blocks UPDATE / DELETE / TRUNCATE on the ledger. Tested with concurrent removals.
 
+## Prices and confidential figures (Phase 3)
+
+- Smart Price, lowest allowed price and margins are computed on the server in integer cents. Seller prices from the browser are re-checked on every save and again whenever a page is shown; a price below the current minimum is never shown to shoppers.
+- Supplier price, Smart Price and seller margins never reach shoppers: public pages build a separate `StoreItem` without them (tests check the HTML and React payload of `/shop`, a product page and a storefront). The Smart Price is added only for a signed-in seller who has finished sign-in.
+- Pricing rules can be set only with `pricing.manage`; they are never edited, only ended and replaced, and every change is audited.
+- A seller can read and change only their own shop's listings and settings; a suspended or closed shop cannot be changed and has no public page. Pending shops' logos and covers are visible only to their seller.
+- Social links must be https addresses on facebook.com, instagram.com or tiktok.com (exact host or a sub-domain), so a storefront cannot link elsewhere under a social label. Contact links get `rel="noopener noreferrer nofollow"`.
+- Shop images are re-encoded to WebP by sharp (metadata removed) with minimum sizes; product photo downloads are offered only for approved products.
+- Forms keep what the person typed when the server returns errors, and still work without JavaScript.
+
 ## Audit
 
-`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. A database trigger blocks UPDATE, DELETE and TRUNCATE.
+`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. Phase 3 adds pricing rules set and ended, listings added, changed (with old and new prices) and removed, and shop settings and image changes. A database trigger blocks UPDATE, DELETE and TRUNCATE.
 
 ## Secrets
 
@@ -61,3 +71,4 @@ Stock changes are a single guarded UPDATE plus an append-only `stock_movements` 
 7. Durable file storage (S3-compatible) before production: Vercel's disk is not persistent (provider decision and credentials).
 8. Malware scanning of uploaded documents (paid service decision).
 9. Data-retention rules under the Personal Data Protection Act No. 9 of 2022 (business policy).
+10. Real pricing rules and a price ceiling policy (business decision; the development rule is a labelled test value).

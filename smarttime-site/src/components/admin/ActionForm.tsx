@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useActionState, useContext, useEffect, useRef } from "react";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef } from "react";
 import type { FormState } from "@/server/auth/actions";
 
 type Action = (state: FormState, fd: FormData) => Promise<FormState>;
@@ -9,6 +9,9 @@ const StateCtx = createContext<FormState>({});
 /**
  * A form bound to a server action: shows the error or success message, marks invalid fields,
  * and disables the submit button while the action runs.
+ * Submits through onSubmit rather than letting React run the form action, because React resets a form after
+ * its action finishes, even when the action returned errors: the person would lose what they typed.
+ * Without JavaScript the plain form action still works. `reset` clears the form only after a success.
  */
 export function ActionForm({ action, children, className = "p-form", success, reset = false, confirmText, id }: {
   action: Action; children: React.ReactNode; className?: string; success?: string; reset?: boolean; confirmText?: string; id?: string;
@@ -19,7 +22,12 @@ export function ActionForm({ action, children, className = "p-form", success, re
   return (
     <StateCtx.Provider value={state}>
       <form ref={ref} id={id} action={run} className={className} noValidate aria-busy={pending}
-        onSubmit={(e) => { if (confirmText && !window.confirm(confirmText)) e.preventDefault(); }}>
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (confirmText && !window.confirm(confirmText)) return;
+          const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+          startTransition(() => run(fd));
+        }}>
         <fieldset disabled={pending} style={{ display: "contents" }}>{children}</fieldset>
         {state.error && <p className="s-field__err" role="alert">{state.error}</p>}
         {state.done && !state.error && (success || (state.code && state.code !== "saved")) && (

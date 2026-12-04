@@ -20,6 +20,8 @@ const variantSchema = z.object({
   optionLabel: z.string().trim().max(80).default(""),
   cost: z.string(),
   weightGrams: z.string().trim().optional().default(""),
+  recommended: z.string().trim().optional().default(""),
+  minPrice: z.string().trim().optional().default(""),
   active: z.boolean().optional().default(true),
 });
 const productSchema = z.object({
@@ -27,13 +29,29 @@ const productSchema = z.object({
   description: z.string().trim().max(5000),
   brand: z.string().trim().max(80).optional().default(""),
   categoryId: z.string().uuid("Choose a category.").or(z.literal("")),
+  origin: z.enum(["imported", "local", "branded"]).or(z.literal("")),
+  warranty: z.string().trim().max(200),
+  returnPolicy: z.string().trim().max(1000),
+  dispatchDays: z.string().trim().regex(/^(|[0-9]|[1-5][0-9]|60)$/, "Dispatch time is 0 to 60 working days."),
   variants: z.array(variantSchema).min(1, "Add at least one variant.").max(100),
 });
+
+/** Optional rupee amount: empty = not set. */
+function optionalLkr(raw: string, label: string, i: number) {
+  if (!raw) return null;
+  const c = parseLkr(raw);
+  if (!c) throw new BusinessError(`Variant ${i + 1}: ${label} must be an amount above zero, or left empty.`, "invalid", "variants");
+  return c;
+}
 
 function parseProduct(fd: FormData): svc.ProductInput {
   let variants: unknown;
   try { variants = JSON.parse(String(fd.get("variants") ?? "[]")); } catch { variants = []; }
-  const p = productSchema.safeParse({ name: fd.get("name"), description: fd.get("description") ?? "", brand: fd.get("brand") ?? "", categoryId: fd.get("categoryId") ?? "", variants });
+  const s = (k: string) => String(fd.get(k) ?? "");
+  const p = productSchema.safeParse({
+    name: fd.get("name"), description: s("description"), brand: s("brand"), categoryId: s("categoryId"),
+    origin: s("origin"), warranty: s("warranty"), returnPolicy: s("returnPolicy"), dispatchDays: s("dispatchDays"), variants,
+  });
   if (!p.success) {
     const f = fieldErrors(p.error);
     const first = Object.entries(f)[0];
@@ -41,12 +59,17 @@ function parseProduct(fd: FormData): svc.ProductInput {
   }
   return {
     name: p.data.name, description: p.data.description, brand: p.data.brand, categoryId: p.data.categoryId || null,
+    origin: p.data.origin || null, warranty: p.data.warranty || null, returnPolicy: p.data.returnPolicy || null,
+    dispatchDays: p.data.dispatchDays === "" ? null : Number(p.data.dispatchDays),
     variants: p.data.variants.map((v, i) => {
       const cost = parseLkr(v.cost);
       if (!cost) throw new BusinessError(`Variant ${i + 1}: enter a price above zero, e.g. 1250 or 1250.50.`, "invalid", "variants");
       const w = v.weightGrams ? Number(v.weightGrams) : null;
       if (w !== null && (!Number.isInteger(w) || w <= 0)) throw new BusinessError(`Variant ${i + 1}: weight is a whole number of grams.`, "invalid", "variants");
-      return { id: v.id, sku: v.sku, optionLabel: v.optionLabel, costCents: cost, weightGrams: w, active: v.active };
+      return {
+        id: v.id, sku: v.sku, optionLabel: v.optionLabel, costCents: cost, weightGrams: w, active: v.active,
+        recommendedCents: optionalLkr(v.recommended, "suggested retail price", i), minPriceCents: optionalLkr(v.minPrice, "lowest allowed price", i),
+      };
     }),
   };
 }
@@ -84,7 +107,7 @@ export async function uploadProductImagesAction(_: FormState, fd: FormData): Pro
         const img = await processProductImage(Buffer.from(await f.arrayBuffer()));
         const key = newKey("products", "webp");
         await storage.put(key, img.data);
-        try { await svc.addProductImage(db, actor, id, { storageKey: key, contentType: img.contentType, width: img.width, height: img.height, bytes: img.data.length }, ctx); }
+        try { await svc.addProductImage(db, actor, id, { storageKey: key, contentType: img.contentType, width: img.width, height: img.height, bytes: img.data.length, tint: img.tint }, ctx); }
         catch (e) { await storage.remove(key); throw e; }
       } catch (e) {
         if (e instanceof UploadError || e instanceof BusinessError) problems.push(`${f.name}: ${e.message}`);

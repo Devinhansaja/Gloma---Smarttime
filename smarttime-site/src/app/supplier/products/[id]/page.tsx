@@ -26,14 +26,18 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
         actions={<Link className="p-btn p-btn--line" href="/supplier/products">All products</Link>} />
       {created && <p className="s-ok" role="status" style={{ marginBottom: "1rem" }}>Draft created. Now add photos, then submit it for review.</p>}
       {p.status === "rejected" && p.reviewNote && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--bad-bg)", color: "var(--bad)" }}><span><b>Changes needed:</b> {p.reviewNote}</span></div>}
-      {p.status === "approved" && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--good-bg)", color: "var(--good)" }}><span>Approved. Price changes apply straight away; changes to the name, description, category, variants or photos go back to review.</span></div>}
+      {p.status === "approved" && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--good-bg)", color: "var(--good)" }}><span>Approved. Price changes (your price, suggested retail, lowest allowed) apply straight away; changes to the name, description, category, origin, warranty, returns, dispatch time, variants or photos go back to review.</span></div>}
       <div className="p-grid">
         <div>
           <section className="p-card" aria-labelledby="det-h">
             <h2 id="det-h">Details and variants</h2>
             <ProductEditor organizationId={org.id} categories={await categoryOptions(db)} product={{
               id: p.id, name: p.name, description: p.description, brand: p.brand, categoryId: p.categoryId,
-              variants: variants.map((v) => ({ id: v.id, sku: v.sku, optionLabel: v.optionLabel, cost: centsToInput(v.costCents), weightGrams: v.weightGrams ? String(v.weightGrams) : "", active: v.active })),
+              origin: p.origin, warranty: p.warranty, returnPolicy: p.returnPolicy, dispatchDays: p.dispatchDays,
+              variants: variants.map((v) => ({
+                id: v.id, sku: v.sku, optionLabel: v.optionLabel, cost: centsToInput(v.costCents), weightGrams: v.weightGrams ? String(v.weightGrams) : "",
+                recommended: v.recommendedCents ? centsToInput(v.recommendedCents) : "", minPrice: v.minPriceCents ? centsToInput(v.minPriceCents) : "", active: v.active,
+              })),
             }} />
           </section>
           <section className="p-card" aria-labelledby="ph-h">

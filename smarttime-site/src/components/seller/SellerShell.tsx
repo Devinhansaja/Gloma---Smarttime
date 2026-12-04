@@ -68,10 +68,12 @@ export default function SellerShell({ account, children }: { account: SellerAcco
               <span>Smarttime is reviewing your shop. You can look around; customers can&apos;t see your shop yet.</span>
             </div>
           )}
-          <div className="d-banner" role="note">
-            <span className="s-demo">Sample data</span>
-            <span>You are signed in to your real account. Orders, customers, products and payouts below are still examples until those parts are connected.</span>
-          </div>
+          {!/^\/seller\/(products|shop)/.test(path) && (
+            <div className="d-banner" role="note">
+              <span className="s-demo">Sample data</span>
+              <span>You are signed in to your real account. Orders, customers and payouts on this page are still examples until those parts are connected. Products and your shop are real.</span>
+            </div>
+          )}
           {children}
         </main>
       </div>

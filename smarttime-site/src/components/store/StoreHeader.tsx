@@ -10,12 +10,11 @@ import { useStore } from "@/store/state";
 const NAV = [
   { href: "/shop", label: "Catalogue" },
   { href: "/shop?origin=local", label: "Locally made" },
-  { href: "/shop?sort=deals", label: "Deals" },
   { href: "/seller", label: "Seller hub" },
 ];
 
 export default function StoreHeader() {
-  const { count, setDrawer, seller, setSeller, ready } = useStore();
+  const { count, setDrawer, seller, setSeller, ready, canSeeSmart } = useStore();
   const router = useRouter();
   const path = usePathname();
   const [q, setQ] = useState("");
@@ -36,12 +35,14 @@ export default function StoreHeader() {
         >
           <Icon id="search" size={18} />
           <label className="sr-only" htmlFor="s-q">Search products</label>
-          <input id="s-q" type="search" placeholder="Search 19 sample products" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input id="s-q" type="search" placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
         </form>
-        <div className="s-mode" role="group" aria-label="View prices as">
-          <button type="button" aria-pressed={!seller} onClick={() => setSeller(false)}>Shopper</button>
-          <button type="button" aria-pressed={seller} onClick={() => setSeller(true)}>Seller</button>
-        </div>
+        {canSeeSmart && (
+          <div className="s-mode" role="group" aria-label="View prices as">
+            <button type="button" aria-pressed={!seller} onClick={() => setSeller(false)}>Shopper</button>
+            <button type="button" aria-pressed={seller} onClick={() => setSeller(true)}>Seller</button>
+          </div>
+        )}
         <Link className="s-head__signin" href="/signin">Sign in</Link>
         <button className="s-iconbtn" type="button" onClick={() => setDrawer(true)} aria-label={`Open cart, ${count} item${count === 1 ? "" : "s"}`}>
           <Icon id="bag" size={20} />

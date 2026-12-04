@@ -83,9 +83,22 @@ export const shops = pgTable("shops", {
   handle: text("handle").notNull(), // lower-case, used in /s/[handle]
   status: shopStatus("status").notNull().default("pending_approval"),
   description: text("description"),
+  // storefront settings (Phase 3)
+  logoKey: text("logo_key"),
+  coverKey: text("cover_key"),
+  brandColor: text("brand_color"), // #rrggbb
+  contactPhone: text("contact_phone"),
+  contactEmail: text("contact_email"),
+  whatsapp: text("whatsapp"),
+  facebookUrl: text("facebook_url"),
+  instagramUrl: text("instagram_url"),
+  tiktokUrl: text("tiktok_url"),
+  returnPolicy: text("return_policy"),
+  deliveryPolicy: text("delivery_policy"),
   createdAt: created(),
   updatedAt: updated(),
 }, (t) => [
+  check("shops_brand_color_format", sql`${t.brandColor} IS NULL OR ${t.brandColor} ~ '^#[0-9a-f]{6}$'`),
   uniqueIndex("shops_handle_uq").on(t.handle),
   index("shops_owner_idx").on(t.ownerUserId),
   check("shops_handle_format", sql`${t.handle} ~ '^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$'`),
