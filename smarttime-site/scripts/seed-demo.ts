@@ -8,7 +8,7 @@
  *   To sign in as them, give them passwords with scripts/demo-passwords.ts (written to a git-ignored file only).
  * - Product photos go into the database (stored_files), like uploads with STORAGE_DRIVER=database.
  * Adds the sample catalogue (39 products with their Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the
- * demo supplier, with opening stock, and eight of them in the demo shop at the sample prices.
+ * demo supplier, with opening stock, all listed in the demo shop at the sample prices.
  * Only if nothing is set yet, it also adds the brief's example figures, clearly labelled as DEMO values, so the shop can
  * sell: a global margin rule of LKR 200 per unit, and Rs 350 courier cost per parcel with no charge to the customer.
  * Real values are Smarttime's decision: change them in Admin > Pricing. Existing settings and products are never changed.
@@ -24,7 +24,7 @@ import {
 } from "../src/server/db/schema";
 import { processProductImage, storage, useDatabaseStorage } from "../src/server/lib/files";
 import { applyMovement } from "../src/server/inventory/service";
-import { PRODUCTS, SELLER } from "../src/store/data";
+import { PRODUCTS } from "../src/store/data";
 import { TERMS_VERSION } from "../src/server/auth/service";
 
 const DEMO_MARGIN = 200_00;
@@ -95,7 +95,7 @@ async function main() {
     console.log(`Products: ${added} added, ${PRODUCTS.length - added} already there.`);
 
     let listed = 0;
-    for (const slug of SELLER.myProducts) {
+    for (const { slug } of PRODUCTS) {
       const [p] = await db.select({ id: products.id }).from(products).where(eq(products.slug, slug));
       if (!p) continue;
       const [l] = await db.insert(shopListings).values({ shopId: shop.id, productId: p.id }).onConflictDoNothing().returning({ id: shopListings.id });
