@@ -147,12 +147,40 @@ export async function archiveProductAction(fd: FormData) {
   if (!r.error) redirect("/supplier/products?archived=1");
 }
 
+/** Prices typed per variant on the admin review page: smart_<variantId> (required) and retail_<variantId> (optional). */
+function pricesFrom(fd: FormData): svc.VariantPriceInput[] {
+  const out: svc.VariantPriceInput[] = [];
+  for (const [k, raw] of fd.entries()) {
+    const m = /^smart_([0-9a-f-]{36})$/.exec(k);
+    if (!m) continue;
+    const smart = String(raw).trim();
+    const retail = String(fd.get(`retail_${m[1]}`) ?? "").trim();
+    const smartCents = parseLkr(smart);
+    if (smart && smartCents === null) throw new BusinessError("Enter prices in rupees, e.g. 4,300.", "invalid", "prices");
+    const retailCents = retail ? parseLkr(retail) : null;
+    if (retail && retailCents === null) throw new BusinessError("Enter prices in rupees, e.g. 5,450.", "invalid", "prices");
+    out.push({ variantId: m[1], smartCents, retailCents });
+  }
+  return out;
+}
+
 export async function reviewProductAction(_: FormState, fd: FormData): Promise<FormState> {
   return attempt(async () => {
     const id = String(fd.get("productId"));
-    await svc.reviewProduct(await getDb(), await currentActor("products.review"), id, fd.get("decision") === "approve" ? "approve" : "reject", String(fd.get("note") ?? ""), await requestCtx());
+    const approve = fd.get("decision") === "approve";
+    await svc.reviewProduct(await getDb(), await currentActor("products.review"), id, approve ? "approve" : "reject", String(fd.get("note") ?? ""), await requestCtx(), approve ? pricesFrom(fd) : []);
     revalidatePath(`/admin/products/${id}`);
     revalidatePath("/admin/products");
+    revalidatePath("/shop");
+  });
+}
+
+export async function setProductPricesAction(_: FormState, fd: FormData): Promise<FormState> {
+  return attempt(async () => {
+    const id = String(fd.get("productId"));
+    await svc.setProductPrices(await getDb(), await currentActor("products.review"), id, pricesFrom(fd), await requestCtx());
+    revalidatePath(`/admin/products/${id}`);
+    revalidatePath("/shop");
   });
 }
 

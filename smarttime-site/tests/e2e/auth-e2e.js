@@ -90,7 +90,7 @@ async function lastLinkFor(page, email) {
       await page.selectOption("#cs-district", "Kandy");
       await page.getByRole("button", { name: /^continue$/i }).click(); // only the visible step counts
       await page.getByRole("button", { name: /create my shop/i }).click();
-      await page.getByText("Please accept the seller terms").waitFor({ timeout: 10000 });
+      await page.getByText("Please accept the reseller terms").waitFor({ timeout: 10000 });
       await page.check("input[name=acceptTerms]");
       await page.getByRole("button", { name: /create my shop/i }).click();
       await page.waitForURL(/\/verify-email\?sent=1/, { timeout: 20000 });

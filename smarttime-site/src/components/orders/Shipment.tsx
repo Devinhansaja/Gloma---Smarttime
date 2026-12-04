@@ -110,7 +110,7 @@ export default function ShipmentPanel({ groupId, groupStatus, shipment: s, couri
             </div>
             <div className="s-field"><label htmlFor={`tu-l-${s.id}`}>Where <span style={{ fontWeight: 400, color: "var(--muted)" }}>(optional)</span></label><input id={`tu-l-${s.id}`} name="location" maxLength={80} /></div>
             <div className="s-field"><label htmlFor={`tu-r-${s.id}`}>Received by <span style={{ fontWeight: 400, color: "var(--muted)" }}>(if delivered)</span></label><input id={`tu-r-${s.id}`} name="receivedBy" maxLength={80} /></div>
-            <div className="s-field"><label htmlFor={`tu-n-${s.id}`}>Note <span style={{ fontWeight: 400, color: "var(--muted)" }}>(optional; the seller sees it)</span></label><input id={`tu-n-${s.id}`} name="note" maxLength={300} placeholder="e.g. customer not at home" /><FieldError name="note" /></div>
+            <div className="s-field"><label htmlFor={`tu-n-${s.id}`}>Note <span style={{ fontWeight: 400, color: "var(--muted)" }}>(optional; the reseller sees it)</span></label><input id={`tu-n-${s.id}`} name="note" maxLength={300} placeholder="e.g. customer not at home" /><FieldError name="note" /></div>
             <button className="p-btn p-btn--sm" type="submit">Save update</button>
           </ActionForm>
         </details>

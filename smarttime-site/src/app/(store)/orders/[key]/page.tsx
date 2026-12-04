@@ -32,7 +32,7 @@ export default async function CustomerOrder({ params }: { params: Promise<{ key:
           {list.every((o) => o.status === "delivered")
             ? <>Delivered. You paid <b>{formatLkr(total)}</b> in cash on delivery.</>
             : <>Pay <b>{formatLkr(total)}</b> in cash when it arrives. Keep this page: bookmark it to check on your order.</>}
-          {list.some((o) => o.status === "pending_confirmation") && " The seller may call you on the number ending " + list[0].phoneEnd + " to confirm."}
+          {list.some((o) => o.status === "pending_confirmation") && " The reseller may call you on the number ending " + list[0].phoneEnd + " to confirm."}
         </p>
 
         {list.map((o) => {

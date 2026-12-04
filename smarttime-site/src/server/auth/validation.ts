@@ -25,7 +25,7 @@ export const sellerSignupSchema = z.object({
   shopName: z.string().trim().min(3, "Shop names need at least 3 characters.").max(60),
   handle: handleSchema,
   district: z.enum(DISTRICTS, { error: "Choose your district." }),
-  acceptTerms: z.literal(true, { error: "Please accept the seller terms to continue." }),
+  acceptTerms: z.literal(true, { error: "Please accept the reseller terms to continue." }),
 });
 
 export const signInSchema = z.object({

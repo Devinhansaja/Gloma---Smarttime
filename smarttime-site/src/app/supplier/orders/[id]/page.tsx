@@ -74,7 +74,7 @@ export default async function SupplierParcel({ params }: { params: Promise<{ id:
                 <FieldError name="reason" />
                 <button className="p-btn p-btn--line p-btn--sm" type="submit">Put the order on hold</button>
               </ActionForm>
-              <p className="o-sub">The seller is told and decides whether to resume or cancel.</p>
+              <p className="o-sub">The reseller is told and decides whether to resume or cancel.</p>
             </details>
           )}
           <h2 id="c-h" style={{ marginTop: "1.4rem" }}>Courier</h2>

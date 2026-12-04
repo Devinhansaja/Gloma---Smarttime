@@ -135,7 +135,7 @@ export default function Checkout({ deliveryCharge }: { deliveryCharge: number | 
           <span><b>Cash on delivery</b><br /><span style={{ fontSize: ".85rem", color: "var(--muted)" }}>Pay the courier when your order arrives. Card and bank transfer aren&apos;t available yet.</span></span>
         </label>
 
-        <p className="s-fine">{sources > 1 ? `Your cart has products from ${sources} shops, so this places ${sources} orders. ` : ""}The seller may call you to confirm before sending your order. We use your details only to deliver it.</p>
+        <p className="s-fine">{sources > 1 ? `Your cart has products from ${sources} shops, so this places ${sources} orders. ` : ""}The reseller may call you to confirm before sending your order. We use your details only to deliver it.</p>
         <button className="s-btn s-btn--ink s-btn--block" type="submit" disabled={pending || blocked || !ready || deliveryCharge === null} style={{ marginTop: ".6rem", height: 56 }}>
           {pending ? "Placing your order…" : `Place order · ${rs(total)}`}
         </button>

@@ -40,7 +40,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
           <section className="o-card" aria-labelledby="i-h">
             <h2 id="i-h">Products</h2>
             <div className="p-scroll" style={{ border: 0 }}><table className="p-table">
-              <thead><tr><th>Product</th><th>Parcel</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Smart Price</th><th className="num">Supplier price</th></tr></thead>
+              <thead><tr><th>Product</th><th>Parcel</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Company price</th><th className="num">Supplier price</th></tr></thead>
               <tbody>{d.items.map((i) => (
                 <tr key={i.id}><td>{i.productName}{i.optionLabel && <span className="o-sub">{i.optionLabel}</span>}<span className="o-sub mono">{i.sku}</span></td>
                   <td>{d.groups.find((g) => g.g.id === i.groupId)?.g.number}</td><td className="num mono">{i.qty}</td>
@@ -73,7 +73,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               <dt>Phone</dt><dd>{o.customerPhone}{o.customerPhone2 && ` · ${o.customerPhone2}`}</dd>
               <dt>Address</dt><dd>{o.address}, {o.city}{o.postalCode ? ` ${o.postalCode}` : ""}, {o.district}</dd>
               {o.deliveryInstructions && <><dt>Courier note</dt><dd>{o.deliveryInstructions}</dd></>}
-              {o.sellerNote && <><dt>Seller note</dt><dd>{o.sellerNote}</dd></>}
+              {o.sellerNote && <><dt>Reseller note</dt><dd>{o.sellerNote}</dd></>}
             </dl>
           </section>
           <section className="o-card" aria-labelledby="e-h"><h2 id="e-h">History</h2><Events events={d.events} /></section>
@@ -91,10 +91,10 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               <div className="neg"><span>Supplier price</span><span className="mono">{formatLkr(f.supplierCostCents)}</span></div>
               <div><span>Smarttime margin</span><span className="mono">{formatLkr(f.platformMarginCents)}</span></div>
               {!seller && <div><span>Retail margin (Smarttime)</span><span className="mono">{formatLkr(f.retailMarginCents)}</span></div>}
-              {seller && <div><span>Seller gross margin</span><span className="mono">{formatLkr(f.sellerGrossCents)}</span></div>}
+              {seller && <div><span>Reseller gross margin</span><span className="mono">{formatLkr(f.sellerGrossCents)}</span></div>}
               <div className="neg"><span>Delivery cost (estimate)</span><span className="mono">{formatLkr(f.deliveryCostCents)}</span></div>
               <div><span>Delivery charge to customer</span><span className="mono">{formatLkr(f.deliveryChargeCents)}</span></div>
-              {seller && <div className="total"><span>Seller estimated earnings</span><span className="mono">{formatLkr(f.sellerEstimatedCents)}</span></div>}
+              {seller && <div className="total"><span>Reseller estimated earnings</span><span className="mono">{formatLkr(f.sellerEstimatedCents)}</span></div>}
               <div className={seller ? "" : "total"}><span>Cash on delivery</span><span className="mono">{formatLkr(o.codAmountCents)}</span></div>
             </div>
           </section>

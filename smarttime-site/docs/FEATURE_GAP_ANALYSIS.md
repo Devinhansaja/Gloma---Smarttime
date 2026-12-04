@@ -76,7 +76,7 @@ The landing page, branding, footage, GSAP motion, the Ledger store design and it
 
 ## 5. Business-policy questions for human review (before launch)
 
-1. Platform margin / Smart Price rules per category (the prompt's example uses LKR 200; real values must come from Smarttime). The development database uses LKR 200 as a labelled test value; set the real rules in `/admin/pricing` before launch.
+1. Company prices: Smarttime now sets them per product when approving. The sample products use the prompt's LKR 200 example margin as a labelled test value; review their prices in Admin > Products before launch.
 2. Who pays delivery: seller earnings, customer, or split? Delivery fee amounts per district.
 3. Settlement hold period after delivery and minimum withdrawal amount.
 4. Return liability rules (failed COD, damaged, wrong item) between supplier, seller, courier and platform.

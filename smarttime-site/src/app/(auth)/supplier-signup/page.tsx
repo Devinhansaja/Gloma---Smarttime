@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Become a supplier", description: "Ap
 
 export default function SupplierSignupPage() {
   return (
-    <AuthShell title="Your stock, sold by sellers across Sri Lanka." points={["Verified suppliers only", "You set your supplier price", "Orders sent to you to pack"]}>
+    <AuthShell title="Your stock, sold by resellers across Sri Lanka." points={["Verified suppliers only", "You set your supplier price", "Orders sent to you to pack"]}>
       <SupplierSignup />
     </AuthShell>
   );

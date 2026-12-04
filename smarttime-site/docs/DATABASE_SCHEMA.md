@@ -60,7 +60,8 @@ Stock changes run one guarded `UPDATE … WHERE on_hand + delta >= reserved` and
 | `shop_listings` | A product in a seller's shop | Unique (shop, product); own `title`, `description`, `featured`; `removed_at` (removal keeps the row); FKs `RESTRICT` |
 | `listing_prices` | Seller's price per option | PK (listing, variant); `price_cents > 0`; cascades with the listing |
 | `products.slug`, `origin`, `warranty`, `return_policy`, `dispatch_days` | Public page address and product facts | `slug` unique, `^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$`, never changes after creation; `origin` ∈ imported, local, branded; `dispatch_days` 0–60 |
-| `product_variants.recommended_cents`, `min_price_cents` | Supplier's suggested retail and lowest allowed price | Both optional, > 0; checked on save: at or above the supplier price, lowest ≤ suggested |
+| `product_variants.recommended_cents`, `min_price_cents` | Retail price on smarttime.lk (the supplier's suggestion until an admin sets it) and lowest allowed price | Both optional, > 0; checked on save: at or above the supplier price, lowest ≤ suggested |
+| `product_variants.smart_cents` | Company price: what resellers pay Smarttime, set by an admin when approving (migration `0010`) | Optional, > 0; at or above the supplier price when set. `pricing_rules` is no longer used for new prices and is kept for orders placed under it |
 | `product_images.tint` | Background colour behind the photo | Computed from the photo |
 | `shops.logo_key`, `cover_key`, `brand_color`, `contact_phone`, `contact_email`, `whatsapp`, `facebook_url`, `instagram_url`, `tiktok_url`, `return_policy`, `delivery_policy` | Storefront settings | `brand_color` `^#[0-9a-f]{6}$`; links validated in the service (https on the named site only) |
 

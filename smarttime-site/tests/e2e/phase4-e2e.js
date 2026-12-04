@@ -199,7 +199,7 @@ async function signIn(page, email, password) {
     });
 
     await step("Staff change the delivery figures; new orders use them", async () => {
-      await adm.goto(`${BASE}/admin/pricing`);
+      await adm.goto(`${BASE}/admin/couriers`);
       expect(await adm.inputValue("#dl-cost") === "350", "current courier cost should be 350");
       await adm.fill("#dl-cost", "abc");
       await adm.getByRole("button", { name: /save delivery figures/i }).click();

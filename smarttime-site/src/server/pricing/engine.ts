@@ -87,7 +87,7 @@ export type SellerBreakdown = {
  */
 export function sellerBreakdown(sellingCents: number, smartCents: number, deductions: Record<string, number> = {}): SellerBreakdown {
   assertCents(sellingCents, "Selling price");
-  assertCents(smartCents, "Smart Price");
+  assertCents(smartCents, "Company price");
   let deductionsCents = 0;
   for (const [k, v] of Object.entries(deductions)) { assertCents(v, k); deductionsCents += v; }
   const grossMarginCents = sellingCents - smartCents;

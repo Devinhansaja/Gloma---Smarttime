@@ -8,19 +8,20 @@
  *   To sign in as them, give them passwords with scripts/demo-passwords.ts (written to a git-ignored file only).
  * - Product photos go into the database (stored_files), like uploads with STORAGE_DRIVER=database.
  * Adds the sample catalogue (39 products with their Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the
- * demo supplier, with opening stock, all listed in the demo shop at the sample prices.
- * Only if nothing is set yet, it also adds the brief's example figures, clearly labelled as DEMO values, so the shop can
- * sell: a global margin rule of LKR 200 per unit, and Rs 350 courier cost per parcel with no charge to the customer.
- * Real values are Smarttime's decision: change them in Admin > Pricing. Existing settings and products are never changed.
+ * demo supplier, with opening stock, all listed in the demo shop at the sample prices. Their Smarttime price is the sample
+ * Smart Price and the supplier price is LKR 200 below it (the brief's example margin, a DEMO value; change prices per
+ * product in Admin > Products). Only if nothing is set yet, it also adds DEMO delivery figures so the shop can sell:
+ * Rs 350 courier cost per parcel with no charge to the customer (Admin > Couriers). Existing settings and products are
+ * never changed.
  * Safe to run again: it skips what is already there.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/open";
 import {
-  categories, listingPrices, organizations, platformSettings, pricingRules, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
+  categories, listingPrices, organizations, platformSettings, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
 } from "../src/server/db/schema";
 import { processProductImage, storage, useDatabaseStorage } from "../src/server/lib/files";
 import { applyMovement } from "../src/server/inventory/service";
@@ -63,12 +64,6 @@ async function main() {
     await db.insert(categories).values(CATS.map(([slug, name], i) => ({ slug, name, sortOrder: i }))).onConflictDoNothing();
     await db.insert(warehouses).values({ organizationId: org.id, code: "MAIN", name: "Demo store (sample)", district: "Colombo" }).onConflictDoNothing();
 
-    const [rule] = await db.select().from(pricingRules).where(and(eq(pricingRules.scope, "global"), isNull(pricingRules.endedAt)));
-    if (!rule) {
-      await db.insert(pricingRules).values({ scope: "global", feeType: "fixed", fixedCents: DEMO_MARGIN, createdBy: adminId, note: "DEMO VALUE from the brief's worked example, not a real Smarttime margin. Set the real one here." });
-      console.log("Added a DEMO global margin rule (LKR 200 per unit). Replace it in Admin > Pricing.");
-    }
-
     const [main] = await db.select().from(warehouses).where(and(eq(warehouses.organizationId, org.id), eq(warehouses.code, "MAIN")));
     const catId = new Map((await db.select({ id: categories.id, slug: categories.slug }).from(categories)).map((c) => [c.slug, c.id]));
     let added = 0;
@@ -85,7 +80,7 @@ async function main() {
           status: "approved", submittedAt: now, reviewedBy: adminId, reviewedAt: now, createdBy: supplierId,
         }).returning({ id: products.id });
         const [v] = await tx.insert(productVariants).values({
-          productId: p.id, organizationId: org.id, sku: `DEMO-${s.slug.toUpperCase()}`, costCents: s.smart * 100 - DEMO_MARGIN, recommendedCents: s.price * 100,
+          productId: p.id, organizationId: org.id, sku: `DEMO-${s.slug.toUpperCase()}`, costCents: s.smart * 100 - DEMO_MARGIN, smartCents: s.smart * 100, recommendedCents: s.price * 100,
         }).returning({ id: productVariants.id });
         await tx.insert(productImages).values({ productId: p.id, storageKey: key, contentType: photo.contentType, width: photo.width, height: photo.height, bytes: photo.data.length, tint: s.tint, alt: s.name });
         if (s.stock > 0) await applyMovement(tx, { variantId: v.id, warehouseId: main.id, delta: s.stock, reason: "opening", note: "Demo data", actorUserId: supplierId });
@@ -101,7 +96,7 @@ async function main() {
       const [l] = await db.insert(shopListings).values({ shopId: shop.id, productId: p.id }).onConflictDoNothing().returning({ id: shopListings.id });
       if (!l) continue;
       const vs = await db.select().from(productVariants).where(eq(productVariants.productId, p.id));
-      await db.insert(listingPrices).values(vs.map((v) => ({ listingId: l.id, variantId: v.id, priceCents: v.recommendedCents ?? v.costCents + DEMO_MARGIN })));
+      await db.insert(listingPrices).values(vs.map((v) => ({ listingId: l.id, variantId: v.id, priceCents: v.recommendedCents ?? v.smartCents! })));
       listed++;
     }
     console.log(`Demo shop /s/demo-shop: ${listed} products listed.`);
@@ -110,7 +105,7 @@ async function main() {
       { key: "delivery.cost_cents", value: 35000 },
       { key: "delivery.customer_charge_cents", value: 0 },
     ]).onConflictDoNothing().returning({ key: platformSettings.key });
-    if (added2.length) console.log("Added DEMO delivery figures (Rs 350 courier cost per parcel, no charge to the customer). Change them in Admin > Pricing.");
+    if (added2.length) console.log("Added DEMO delivery figures (Rs 350 courier cost per parcel, no charge to the customer). Change them in Admin > Couriers.");
   } finally {
     await close();
   }

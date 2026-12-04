@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { testDb } from "../support/db";
+import { approveAt } from "../support/approve";
 import type { Db } from "@/server/db/open";
 import { emailOutbox, inventoryBalances, orderEvents, orderFinancials, orders, productImages, stockMovements, stockReservations, userRoles, users, warehouses } from "@/server/db/schema";
 import { grantsOf, registerSeller, type Ctx } from "@/server/auth/service";
@@ -10,7 +11,6 @@ import * as supplier from "@/server/supplier/service";
 import * as catalog from "@/server/catalog/service";
 import * as inventory from "@/server/inventory/service";
 import * as admin from "@/server/admin/service";
-import * as pricing from "@/server/pricing/service";
 import * as market from "@/server/marketplace/service";
 import * as svc from "@/server/orders/service";
 import * as ship from "@/server/logistics/service";
@@ -48,7 +48,7 @@ async function product(owner: Actor, org: string, name: string, sku: string, cos
   const id = (await catalog.createProduct(db, owner, org, { name, description: `${name} for the order tests, with enough words.`, categoryId: cat, dispatchDays: 2, variants: [{ sku, optionLabel: "", costCents: cost, recommendedCents: recommended }] }, ctx))!;
   await db.insert(productImages).values({ productId: id, storageKey: `products/${sku}.webp`, contentType: "image/webp", width: 800, height: 800, bytes: 1000 });
   await catalog.submitProduct(db, owner, id, ctx);
-  await catalog.reviewProduct(db, adminA, id, "approve", null, ctx);
+  await approveAt(db, adminA, id, ctx);
   const p = await catalog.getProduct(db, owner, id);
   const [wh] = await db.select().from(warehouses).where(eq(warehouses.organizationId, org));
   if (stock) await inventory.adjustStock(db, owner, { variantId: p!.variants[0].id, warehouseId: wh.id, delta: stock, reason: "opening" }, ctx);
@@ -72,7 +72,6 @@ beforeAll(async () => {
   cat = (await catalog.saveCategory(db, adminA, { name: "Watches", slug: "watches" }, ctx)).id;
   ({ owner: ownerA, org: orgA } = await supplierOrg("a@p4.test", "Supplier A"));
   ({ owner: ownerC, org: orgC } = await supplierOrg("c@p4.test", "Supplier C"));
-  await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx);
   // The brief's acceptance scenario: Smart Watch, supplier price 2,000, 100 units; Seller B sells it at 4,000.
   watch = await product(ownerA, orgA, "Smart Watch", "SW-1", LKR(2000), 100, LKR(3900));
   lamp = await product(ownerC, orgC, "Desk Lamp", "DL-1", LKR(1000), 10, LKR(1800));
@@ -218,11 +217,11 @@ describe("checkout (acceptance scenario)", () => {
     expect(await blocked(sql`DELETE FROM order_events`)).toMatch(/append-only/);
   });
 
-  it("a later pricing change doesn't change the order's figures", async () => {
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(300) }, ctx);
+  it("a later price change doesn't change the order's figures", async () => {
+    await catalog.setProductPrices(db, adminA, watch.id, [{ variantId: watch.variantId, smartCents: LKR(2300) }], ctx);
     const [f] = await db.select().from(orderFinancials).where(eq(orderFinancials.orderId, orderId));
     expect(f.platformMarginCents).toBe(LKR(200));
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx);
+    await catalog.setProductPrices(db, adminA, watch.id, [{ variantId: watch.variantId, smartCents: LKR(2200) }], ctx);
   });
 });
 

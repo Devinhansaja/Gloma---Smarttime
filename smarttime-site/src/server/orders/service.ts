@@ -20,7 +20,6 @@ import { BusinessError, need, needOrg, type Actor } from "../auth/actor";
 import { AccessDenied, canAccessOrg, canAccessShop, staffCan } from "../auth/rbac";
 import { sha256 } from "../lib/crypto";
 import { formatLkr } from "../lib/money";
-import { pricer, type Pricer } from "../pricing/service";
 import { checkSellingPrice, lowestSellingPrice } from "../pricing/engine";
 import { marketplaceCatalogue, shopCatalogue, type Sellable, type SellableVariant } from "../marketplace/service";
 import { orderFigures } from "./figures";
@@ -134,7 +133,7 @@ type NewOrder = {
   delivery: { costCents: number; chargeCents: number };
 };
 
-async function insertOrder(tx: Tx, o: NewOrder, pr: Pricer, now: Date): Promise<Order> {
+async function insertOrder(tx: Tx, o: NewOrder, now: Date): Promise<Order> {
   let reference = newReference();
   for (let i = 0; i < 5; i++) {
     const [taken] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.reference, reference));
@@ -161,7 +160,7 @@ async function insertOrder(tx: Tx, o: NewOrder, pr: Pricer, now: Date): Promise<
     productId: l.product.id, variantId: l.variant.id, listingId: l.listingId,
     productName: l.product.name, optionLabel: l.variant.optionLabel, sku: l.variant.sku, qty: l.qty,
     unitPriceCents: l.priceCents, unitCostCents: l.variant.costCents, unitSmartCents: l.variant.smartCents!,
-    pricingRuleId: pr.ruleFor(l.product.organizationId, l.product.categoryId)?.id ?? null,
+    pricingRuleId: null, // prices are set per variant by an admin; the column stays for orders placed under the old rules
   })));
   await tx.insert(orderFinancials).values({ orderId: order.id, ...figures });
   await tx.insert(orderEvents).values({ orderId: order.id, type: "placed", toStatus: "pending_confirmation", actorUserId: o.createdBy, metadata: { channel: o.channel } });
@@ -185,7 +184,6 @@ export async function placeCheckout(db: Db, input: { lines: CartLineInput[]; cus
   const priced = await priceLines(db, input.lines);
   if (priced.some((l) => !l.ok)) throw new CartChanged(priced);
   const sources = [...new Set(priced.map((l) => l.shopId ?? "smarttime"))];
-  const pr = await pricer(db);
   const now = ctx.now ?? new Date();
   let created: Order[];
   try {
@@ -197,7 +195,7 @@ export async function placeCheckout(db: Db, input: { lines: CartLineInput[]; cus
           shopId: src === "smarttime" ? null : src, channel: src === "smarttime" ? "marketplace" : "shop", customer: input.customer,
           lines: lines.map((l) => ({ product: l.product!, variant: l.variant!, qty: l.qty, priceCents: l.priceCents!, listingId: l.listingId })),
           idempotencyKey: input.idempotencyKey, tokenHash, createdBy: null, delivery,
-        }, pr, now));
+        }, now));
       }
       return out;
     });
@@ -208,7 +206,7 @@ export async function placeCheckout(db: Db, input: { lines: CartLineInput[]; cus
   }
   for (const o of created) {
     await audit(db, ctx, "order.placed", { targetType: "order", targetId: o.id, metadata: { reference: o.reference, channel: o.channel } });
-    if (o.shopId) await notifyShop(db, o.shopId, `New order ${o.reference} to confirm`, `A customer placed order ${o.reference} (${formatLkr(o.totalCents)}, cash on delivery) in your shop.\nCall them to confirm, then confirm it in the Seller hub: Orders.`, "order_new_seller");
+    if (o.shopId) await notifyShop(db, o.shopId, `New order ${o.reference} to confirm`, `A customer placed order ${o.reference} (${formatLkr(o.totalCents)}, cash on delivery) in your shop.\nCall them to confirm, then confirm it in the Reseller hub: Orders.`, "order_new_seller");
   }
   return { key, references: created.map((o) => o.reference), orderIds: created.map((o) => o.id) };
 }
@@ -239,13 +237,12 @@ export async function createManualOrder(db: Db, actor: Actor, shopId: string, in
     if (!c.ok) throw new BusinessError(c.reason === "below_minimum" ? `The lowest price for ${e.product.name} is ${formatLkr(c.minimum!)}.` : "Check the selling prices.", "price", "lines");
     return { product: e.product, variant: v, qty: l.qty, priceCents: l.priceCents, listingId: e.listing.id };
   });
-  const pr = await pricer(db);
   const now = ctx.now ?? new Date();
   const order = await db.transaction(async (tx) => {
     const o = await insertOrder(tx, {
       shopId, channel: input.channel, customer: input.customer, sellerNote: input.sellerNote, lines,
       idempotencyKey: input.idempotencyKey, tokenHash: sha256(orderAccessKey(secret, input.idempotencyKey)), createdBy: actor.userId, delivery,
-    }, pr, now);
+    }, now);
     try { await reserve(tx, o.id, now); }
     catch (e) { if (e instanceof StockProblem) throw new BusinessError(e.message, e.code, "lines"); throw e; }
     return confirmed(tx, o, actor.userId, now);
@@ -443,7 +440,7 @@ export async function holdOrder(db: Db, actor: Actor, orderId: string, reason: s
     await tx.insert(orderEvents).values({ orderId: cur.id, type: "held", fromStatus: cur.status, toStatus: "on_hold", actorUserId: actor.userId, note: why.slice(0, 300), metadata: { bySupplier } });
   });
   await audit(db, ctx, "order.held", { actor: actor.userId, targetType: "order", targetId: o.id, metadata: { bySupplier } });
-  if (bySupplier && o.shopId) await notifyShop(db, o.shopId, `Problem with order ${o.reference}`, `The supplier put order ${o.reference} on hold: ${why.slice(0, 300)}\nOpen it in the Seller hub to resume or cancel it.`, "order_held_seller");
+  if (bySupplier && o.shopId) await notifyShop(db, o.shopId, `Problem with order ${o.reference}`, `The supplier put order ${o.reference} on hold: ${why.slice(0, 300)}\nOpen it in the Reseller hub to resume or cancel it.`, "order_held_seller");
 }
 
 export async function resumeOrder(db: Db, actor: Actor, orderId: string, ctx: Ctx) {
@@ -477,7 +474,7 @@ export async function advanceGroup(db: Db, actor: Actor, groupId: string, action
   const now = ctx.now ?? new Date();
   const ref = await db.transaction(async (tx) => {
     const o = await locked(tx, g.orderId);
-    if (o.status === "on_hold") throw new BusinessError(`This order is on hold: ${o.holdReason ?? "ask the seller"}.`, "on_hold");
+    if (o.status === "on_hold") throw new BusinessError(`This order is on hold: ${o.holdReason ?? "ask the reseller"}.`, "on_hold");
     if (o.status === "cancelled") throw new BusinessError("This order was cancelled. Put the items back on the shelf.", "cancelled");
     const [moved] = await tx.update(fulfilmentGroups).set({ status: step.to, [STAMP[action]]: now, updatedAt: now })
       .where(and(eq(fulfilmentGroups.id, g.id), eq(fulfilmentGroups.status, step.from))).returning();

@@ -145,7 +145,11 @@ export async function updateProduct(db: Db, actor: Actor, productId: string, inp
         }
         keep.add(old.id);
         if (old.sku !== v.sku.trim() || old.optionLabel !== v.optionLabel.trim() || (old.active !== (v.active ?? true))) structural = true;
-        await tx.update(productVariants).set({ sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true, ...variantPrices(v), updatedAt: now }).where(eq(productVariants.id, old.id));
+        // Raising the supplier price above the company price would sell at a loss: Smarttime prices it again.
+        if (old.smartCents !== null && v.costCents > old.smartCents && (v.active ?? true)) structural = true;
+        // Once Smarttime has priced a variant, its retail price is Smarttime's: the supplier's suggestion no longer changes it.
+        const prices = old.smartCents !== null ? { minPriceCents: v.minPriceCents ?? null } : variantPrices(v);
+        await tx.update(productVariants).set({ sku: v.sku.trim(), optionLabel: v.optionLabel.trim(), costCents: v.costCents, weightGrams: v.weightGrams ?? null, active: v.active ?? true, ...prices, updatedAt: now }).where(eq(productVariants.id, old.id));
         if (old.costCents !== v.costCents) await tx.insert(priceHistory).values({ variantId: old.id, oldCents: old.costCents, newCents: v.costCents, changedBy: actor.userId, reason: "edited" });
       }
       for (const old of existing) if (!keep.has(old.id) && old.active) {
@@ -185,15 +189,56 @@ export async function submitProduct(db: Db, actor: Actor, productId: string, ctx
   await audit(db, ctx, "product.submitted", { actor: actor.userId, targetType: "product", targetId: productId });
 }
 
-export async function reviewProduct(db: Db, actor: Actor, productId: string, decision: "approve" | "reject", note: string | null, ctx: Ctx) {
+export type VariantPriceInput = { variantId: string; smartCents: number | null; retailCents?: number | null };
+
+/** Checks admin prices against the active variants: each needs a company price at or above the supplier price. */
+async function checkPrices(db: Db | Tx, productId: string, prices: VariantPriceInput[]) {
+  const vs = await db.select().from(productVariants).where(and(eq(productVariants.productId, productId), eq(productVariants.active, true)));
+  if (!vs.length) throw new BusinessError("This product has no active variant to price.", "invalid", "prices");
+  const by = new Map(prices.map((x) => [x.variantId, x]));
+  return vs.map((v) => {
+    const name = v.optionLabel || v.sku;
+    const x = by.get(v.id);
+    if (!x || x.smartCents === null || !Number.isSafeInteger(x.smartCents) || x.smartCents <= 0) throw new BusinessError(`Enter the company price for ${name}.`, "price_required", "prices");
+    if (x.smartCents < v.costCents) throw new BusinessError(`The company price for ${name} is below the supplier's price (${(v.costCents / 100).toLocaleString("en-LK")}).`, "below_cost", "prices");
+    if (x.retailCents != null && x.retailCents < x.smartCents) throw new BusinessError(`The retail price for ${name} is below its company price.`, "invalid", "prices");
+    if (x.retailCents != null && v.minPriceCents != null && x.retailCents < v.minPriceCents) throw new BusinessError(`The retail price for ${name} is below the supplier's lowest allowed price.`, "invalid", "prices");
+    return { v, smartCents: x.smartCents, retailCents: x.retailCents === undefined ? v.recommendedCents : x.retailCents };
+  });
+}
+
+/**
+ * Approve (with Smarttime's price for every active variant: what resellers pay, and the retail price on smarttime.lk)
+ * or send back with a note. A product is only listed once it is approved with its prices.
+ */
+export async function reviewProduct(db: Db, actor: Actor, productId: string, decision: "approve" | "reject", note: string | null, ctx: Ctx, prices: VariantPriceInput[] = []) {
   need(actor, "products.review");
   const reason = note?.trim() || null;
   if (decision === "reject" && !reason) throw new BusinessError("Say what needs to change; the supplier will see it.", "reason_required", "note");
   const now = ctx.now ?? new Date();
-  const [row] = await db.update(products).set({ status: decision === "approve" ? "approved" : "rejected", reviewNote: reason, reviewedBy: actor.userId, reviewedAt: now, updatedAt: now })
-    .where(and(eq(products.id, productId), eq(products.status, "pending_review"))).returning({ id: products.id });
-  if (!row) throw new BusinessError("This product is no longer waiting for review. Reload the page.", "state");
-  await audit(db, ctx, `product.${decision === "approve" ? "approved" : "rejected"}`, { actor: actor.userId, targetType: "product", targetId: productId, metadata: { note: reason } });
+  const set = await db.transaction(async (tx) => {
+    const priced = decision === "approve" ? await checkPrices(tx, productId, prices) : [];
+    const [row] = await tx.update(products).set({ status: decision === "approve" ? "approved" : "rejected", reviewNote: reason, reviewedBy: actor.userId, reviewedAt: now, updatedAt: now })
+      .where(and(eq(products.id, productId), eq(products.status, "pending_review"))).returning({ id: products.id });
+    if (!row) throw new BusinessError("This product is no longer waiting for review. Reload the page.", "state");
+    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
+    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents }));
+  });
+  await audit(db, ctx, `product.${decision === "approve" ? "approved" : "rejected"}`, { actor: actor.userId, targetType: "product", targetId: productId, metadata: { note: reason, ...(set.length ? { prices: set } : {}) } });
+}
+
+/** Changes Smarttime's prices of an approved product. Takes effect at once; placed orders keep their prices. */
+export async function setProductPrices(db: Db, actor: Actor, productId: string, prices: VariantPriceInput[], ctx: Ctx) {
+  need(actor, "products.review");
+  const now = ctx.now ?? new Date();
+  const set = await db.transaction(async (tx) => {
+    const [p] = await tx.select({ status: products.status }).from(products).where(eq(products.id, productId)).for("update");
+    if (p?.status !== "approved") throw new BusinessError("Prices are set when the product is approved.", "state");
+    const priced = await checkPrices(tx, productId, prices);
+    for (const x of priced) await tx.update(productVariants).set({ smartCents: x.smartCents, recommendedCents: x.retailCents, updatedAt: now }).where(eq(productVariants.id, x.v.id));
+    return priced.map((x) => ({ sku: x.v.sku, smartCents: x.smartCents, retailCents: x.retailCents }));
+  });
+  await audit(db, ctx, "product.prices_set", { actor: actor.userId, targetType: "product", targetId: productId, metadata: { prices: set } });
 }
 
 export async function archiveProduct(db: Db, actor: Actor, productId: string, ctx: Ctx) {

@@ -20,7 +20,7 @@ export default function SupplierSignup() {
   return (
     <div className="s-auth__box">
       <p className="s-label">Suppliers</p>
-      <h1 style={{ marginTop: ".4rem" }}>Supply products to Smarttime sellers</h1>
+      <h1 style={{ marginTop: ".4rem" }}>Supply products to Smarttime resellers</h1>
       <p>Create your supplier account. After you confirm your email, upload your business registration and we review your application.</p>
       <form className="s-form" action={action} noValidate>
         <h2 className="s-label" style={{ marginTop: ".6rem" }}>Your business</h2>

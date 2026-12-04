@@ -155,7 +155,15 @@ async function signIn(page, email, password) {
       await adm.goto(`${BASE}/admin/products`);
       await adm.getByRole("link", { name: "E2E Steel Bottle" }).click();
       await adm.getByText("E2E-BOTTLE-1").first().waitFor();
-      await adm.getByRole("button", { name: /^approve$/i }).click();
+      // The preview shows the product as shoppers will see it; approving needs the company price.
+      await adm.getByRole("heading", { name: "Preview on smarttime.lk" }).waitFor();
+      await adm.getByRole("button", { name: /approve with these prices/i }).click();
+      await adm.getByText(/Enter the company price/).first().waitFor({ timeout: 15000 });
+      await adm.locator("input[id^=sm-]").fill("1,400");
+      await adm.getByRole("button", { name: /approve with these prices/i }).click();
+      await adm.getByText(/below the supplier/).first().waitFor({ timeout: 15000 });
+      await adm.locator("input[id^=sm-]").fill("1,650.50");
+      await adm.getByRole("button", { name: /approve with these prices/i }).click();
       await adm.getByText("Not waiting for review.").waitFor({ timeout: 15000 });
       await sup.reload();
       await sup.locator(".p-pill", { hasText: "approved" }).first().waitFor();

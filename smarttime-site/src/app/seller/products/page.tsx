@@ -13,7 +13,7 @@ import { rs } from "@/store/item";
 export const metadata: Metadata = { title: "Products" };
 
 const SORTS: { id: DiscoverSort; label: string }[] = [
-  { id: "new", label: "Newest" }, { id: "profit", label: "Highest margin" }, { id: "price", label: "Lowest Smart Price" }, { id: "stock", label: "Most stock" },
+  { id: "new", label: "Newest" }, { id: "profit", label: "Highest margin" }, { id: "price", label: "Lowest Company price" }, { id: "stock", label: "Most stock" },
 ];
 const ISSUE: Record<ListingIssue, string> = {
   unavailable: "No longer available from the supplier: hidden from your shop.",
@@ -30,7 +30,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const { actor, shop, db } = await sellerContext();
   if (!shop) return <div className="d-card"><div className="s-empty"><h2>No shop yet</h2><p>Your account has no shop. Contact Smarttime.</p></div></div>;
-  const tab = sp.tab === "discover" || sp.tab === "catalogue" ? "discover" : "mine";
+  const tab = sp.tab === "mine" ? "mine" : "discover"; // every product is the default view
   const sort = SORTS.some((s) => s.id === sp.sort) ? (sp.sort as DiscoverSort) : "new";
   const [mine, found, cats] = await Promise.all([
     myListings(db, actor, shop.id),
@@ -45,12 +45,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         <div>
           <p className="s-label">{mine.length} in your shop</p>
           <h1>Products</h1>
-          <p>Pick approved products from Smarttime suppliers and set your own prices. You pay the Smart Price; the difference is your margin.</p>
+          <p>Every product on Smarttime, with its photos and company price. Add any of them to your shop at your own price, then share it. You pay the company price; the difference is your margin.</p>
         </div>
         <div className="d-actions">
           <nav className="d-seg" aria-label="Product lists">
-            <Link href="/seller/products" aria-current={tab === "mine" ? "page" : undefined}>My shop ({mine.length})</Link>
-            <Link href="/seller/products?tab=discover" aria-current={tab === "discover" ? "page" : undefined}>Discover</Link>
+            <Link href="/seller/products" aria-current={tab === "discover" ? "page" : undefined}>All products</Link>
+            <Link href="/seller/products?tab=mine" aria-current={tab === "mine" ? "page" : undefined}>My shop ({mine.length})</Link>
           </nav>
         </div>
       </div>
@@ -72,15 +72,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
           {found.length === 0 ? (
             <div className="s-empty"><h2>No products found</h2><p>Try another word or category. New products appear here once Smarttime approves them.</p></div>
           ) : (
-            <div className="d-plist lp-list" role="table" aria-label="Products you can sell">
-              <div className="d-prow lp-row d-prow--head" role="row">
-                <span role="columnheader" className="c-img"><span className="sr-only">Photo</span></span>
-                <span role="columnheader">Product</span>
-                <span role="columnheader">Smart Price</span>
-                <span role="columnheader">Suggested retail</span>
-                <span role="columnheader">Est. margin</span>
-                <span role="columnheader"><span className="sr-only">Action</span></span>
-              </div>
+            <ul className="lp-grid" aria-label="Products you can sell">
               {found.map((p) => {
                 const dp: DialogProduct = {
                   id: p.id, name: p.name, thumb: thumbOf(p.images), supplierDescription: p.description,
@@ -89,27 +81,39 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     recommended: v.recommendedCents === null ? null : v.recommendedCents / 100, stock: v.stock, price: null,
                   })),
                 };
+                const cover = p.images[0];
+                const url = `${site.url}/s/${shop.handle}/${p.slug}`;
                 return (
-                  <div key={p.id} className="d-prow lp-row" role="row" style={{ ["--tint" as string]: p.images[0]?.tint ?? undefined }}>
-                    <span role="cell" className="c-img">{p.images[0] ? <img src={thumbOf(p.images)} alt="" width={64} height={64} loading="lazy" /> : <span className="p-thumb" />}</span>
-                    <span role="cell" className="nm">{p.name}
-                      <small>{p.categoryName ?? "Other"} · {p.totalStock > 0 ? `${p.totalStock} in stock` : "out of stock"} · {p.supplierName} <span className="lp-ok">verified supplier</span></small>
-                      <small>{[days(p.dispatchDays) && `Dispatch: ${days(p.dispatchDays)}`, p.warranty && `Warranty: ${p.warranty}`, p.returnPolicy && `Returns: ${p.returnPolicy}`].filter(Boolean).join(" · ") || "No dispatch, warranty or returns details yet."}</small>
-                    </span>
-                    <span role="cell" className="num">{p.smartFromCents === null ? <span className="lp-warn">Not priced yet</span> : <>{p.variants.length > 1 && "from "}{r(p.smartFromCents)}</>}</span>
-                    <span role="cell" className="num">{r(p.recommendedFromCents)}</span>
-                    <span role="cell" className="num lp-profit-cell">{p.profitCents === null ? "—" : r(p.profitCents)}</span>
-                    <span role="cell" className="d-acts">
-                      {p.inShop ? <span className="lp-in">In your shop</span>
-                        : readOnly || p.smartFromCents === null ? <span className="lp-warn">Can&apos;t add yet</span>
-                          : <ListingDialog mode="add" shopId={shop.id} handle={shop.handle} product={dp} />}
-                    </span>
-                  </div>
+                  <li key={p.id} className="lp-card" style={{ ["--tint" as string]: cover?.tint ?? undefined }}>
+                    <div className="lp-card__img">
+                      {cover ? <img src={`/media/products/${cover.id}-sm.webp`} alt={p.name} width={cover.width} height={cover.height} loading="lazy" /> : <span className="p-thumb" />}
+                      {p.inShop && <span className="lp-card__tag">In your shop</span>}
+                    </div>
+                    <div className="lp-card__body">
+                      <small className="lp-card__cat">{p.categoryName ?? "Other"} · {p.totalStock > 0 ? `${p.totalStock} in stock` : "out of stock"}</small>
+                      <b className="lp-card__name">{p.name}</b>
+                      <dl className="lp-card__prices">
+                        <div><dt>Company price</dt><dd className="mono">{p.smartFromCents === null ? <span className="lp-warn">Not priced yet</span> : <>{p.variants.length > 1 && "from "}{r(p.smartFromCents)}</>}</dd></div>
+                        <div><dt>Suggested retail</dt><dd className="mono">{r(p.recommendedFromCents)}</dd></div>
+                        <div><dt>Est. margin</dt><dd className="mono lp-profit-cell">{p.profitCents === null ? "—" : r(p.profitCents)}</dd></div>
+                      </dl>
+                      <small className="lp-card__meta">{[p.supplierName, days(p.dispatchDays) && `Dispatch: ${days(p.dispatchDays)}`, p.warranty && `Warranty: ${p.warranty}`].filter(Boolean).join(" · ")}</small>
+                      <div className="lp-card__acts">
+                        {p.inShop ? <Link className="s-btn s-btn--sm s-btn--line" href="/seller/products?tab=mine">Edit price</Link>
+                          : readOnly || p.smartFromCents === null ? <span className="lp-warn">Can&apos;t add yet</span>
+                            : <ListingDialog mode="add" shopId={shop.id} handle={shop.handle} product={dp} />}
+                      </div>
+                      {p.inShop && shop.status === "approved" && (
+                        <ShareTools url={url} text={p.name} description={p.description} photos={p.images.map((i) => `/media/products/${i.id}`)} />
+                      )}
+                      {!p.inShop && <small className="lp-card__hint">Add it to your shop to get your own link to share.</small>}
+                    </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
-          <p className="lp-foot">Est. margin = suggested retail price − Smart Price, before delivery and other fees. Delivery charges are set in a later phase.</p>
+          <p className="lp-foot">Est. margin = suggested retail price − company price, before delivery. You choose your own price when you add a product.</p>
         </section>
       ) : (
         <section className="d-card">
@@ -155,13 +159,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                     {m.rows.length > 0 && (
                       <div className="p-scroll">
                         <table className="p-table lp-table">
-                          <thead><tr><th>Option</th><th className="num">Stock</th><th className="num">Smart Price</th><th className="num">Your price</th><th className="num">Margin</th></tr></thead>
+                          <thead><tr><th>Option</th><th className="num">Stock</th><th className="num">Company price</th><th className="num">Your price</th><th className="num">Margin</th></tr></thead>
                           <tbody>
                             {m.rows.map((x) => (
                               <tr key={x.variant.id}>
                                 <td className="lp-opt">{x.variant.optionLabel || "Standard"} <span className="mono" style={{ color: "var(--muted)" }}>{x.variant.sku}</span></td>
                                 <td className="num mono" data-label="Stock">{x.variant.stock}</td>
-                                <td className="num mono" data-label="Smart Price">{r(x.variant.smartCents)}</td>
+                                <td className="num mono" data-label="Company price">{r(x.variant.smartCents)}</td>
                                 <td className="num mono" data-label="Your price">{r(x.priceCents)}</td>
                                 <td className="num mono" data-label="Margin" style={{ color: x.profitCents !== null && x.profitCents < 0 ? "var(--bad)" : "var(--good)" }}>{r(x.profitCents)}</td>
                               </tr>
@@ -179,7 +183,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
               })}
             </ul>
           )}
-          <p className="lp-foot">Margin = your price − Smart Price, before delivery and other fees. If Smarttime or the supplier changes a price, options below the new lowest price are hidden until you update them.</p>
+          <p className="lp-foot">Margin = your price − Company price, before delivery and other fees. If Smarttime or the supplier changes a price, options below the new lowest price are hidden until you update them.</p>
         </section>
       )}
     </>

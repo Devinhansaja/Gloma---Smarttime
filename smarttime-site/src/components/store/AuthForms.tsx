@@ -54,7 +54,7 @@ export function SignIn({ next, notice }: { next?: string; notice?: string }) {
     <div className="s-auth__box">
       <p className="s-label">Welcome back</p>
       <h1 style={{ marginTop: ".4rem" }}>Sign in</h1>
-      <p>Sellers, suppliers and Smarttime staff all sign in here.</p>
+      <p>Resellers, suppliers and Smarttime staff all sign in here.</p>
       <form className="s-form" action={action} noValidate>
         {notice && <Alert tone="ok">{notice}</Alert>}
         <input type="hidden" name="next" value={next ?? ""} />
@@ -175,7 +175,7 @@ export function CreateShop() {
           </dl>
           <label className="s-check">
             <input type="checkbox" name="acceptTerms" aria-invalid={!!errs.acceptTerms} />
-            <span>I agree to the Smarttime seller terms and privacy notice. <em style={{ color: "var(--muted)" }}>(Draft: the final terms are being prepared.)</em></span>
+            <span>I agree to the Smarttime reseller terms and privacy notice. <em style={{ color: "var(--muted)" }}>(Draft: the final terms are being prepared.)</em></span>
           </label>
           {errs.acceptTerms && <Alert>{errs.acceptTerms}</Alert>}
           {state.error && <Alert>{state.error}</Alert>}

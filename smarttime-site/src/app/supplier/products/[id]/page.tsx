@@ -40,7 +40,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
         </div>
       )}
       {p.status === "rejected" && p.reviewNote && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--bad-bg)", color: "var(--bad)" }}><span><b>Changes needed:</b> {p.reviewNote}</span></div>}
-      {p.status === "approved" && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--good-bg)", color: "var(--good)" }}><span>Approved. Price changes (your price, suggested retail, lowest allowed) apply straight away; changes to the name, description, category, origin, warranty, returns, dispatch time, variants or photos go back to review.</span></div>}
+      {p.status === "approved" && <div className="s-note" style={{ marginBottom: "1rem", background: "var(--good-bg)", color: "var(--good)" }}><span>Approved. Smarttime set the price shoppers and resellers pay. Your price changes apply straight away, unless you raise it above Smarttime&apos;s price: then the product goes back to review. Changes to the name, description, category, origin, warranty, returns, dispatch time, variants or photos go back to review.</span></div>}
       <div className="p-grid">
         <div>
           <section className="p-card" aria-labelledby="det-h">
@@ -97,7 +97,7 @@ export default async function EditProduct({ params, searchParams }: { params: Pr
                 </ul>
                 <button className="p-btn" type="submit" disabled={missing.length > 0}>Submit for review</button>
               </ActionForm>
-            ) : <p style={{ fontSize: ".9rem" }}>{p.status === "pending_review" ? "Waiting for Smarttime's review." : p.status === "approved" ? "Approved and available to sellers in the next phase." : "Archived."}</p>}
+            ) : <p style={{ fontSize: ".9rem" }}>{p.status === "pending_review" ? "Waiting for Smarttime's review." : p.status === "approved" ? "Approved: listed on smarttime.lk and available to resellers." : "Archived."}</p>}
           </section>
           <section className="p-card" aria-labelledby="hist-h">
             <h2 id="hist-h">Price history</h2>

@@ -133,7 +133,7 @@ export default function ManualOrderForm({ shopId, options, delivery }: { shopId:
         <h2 id="mo-s">Summary</h2>
         <div className="o-money">
           <div><span>Customer pays</span><span className="mono">{rs(sales + charge)}</span></div>
-          <div className="neg"><span>Smart Price</span><span className="mono">−{rs(smart)}</span></div>
+          <div className="neg"><span>Company price</span><span className="mono">−{rs(smart)}</span></div>
           <div className="neg"><span>Delivery cost{parcels > 1 ? ` (${parcels} parcels)` : ""}</span><span className="mono">−{rs(deliveryCost)}</span></div>
           {charge > 0 && <div><span>Delivery charge to the customer</span><span className="mono">+{rs(charge)}</span></div>}
           <div className="total"><span>Estimated earnings</span><span className="mono">{rs(sales - smart - deliveryCost + charge)}</span></div>

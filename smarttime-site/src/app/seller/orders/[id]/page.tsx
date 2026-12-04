@@ -49,7 +49,7 @@ export default async function SellerOrder({ params, searchParams }: { params: Pr
             <h2 id="items-h">Products</h2>
             <div className="p-scroll" style={{ border: 0 }}>
               <table className="p-table">
-                <thead><tr><th>Product</th><th className="num">Qty</th><th className="num">Your price</th><th className="num">Smart Price</th><th className="num">Margin</th></tr></thead>
+                <thead><tr><th>Product</th><th className="num">Qty</th><th className="num">Your price</th><th className="num">Company price</th><th className="num">Margin</th></tr></thead>
                 <tbody>{d.items.map((i) => (
                   <tr key={i.id}>
                     <td>{i.name}{i.option && <span className="o-sub">{i.option}</span>}<span className="o-sub mono">{i.sku}</span></td>
@@ -97,7 +97,7 @@ export default async function SellerOrder({ params, searchParams }: { params: Pr
             <h2 id="money-h">Money</h2>
             <div className="o-money">
               <div><span>Customer pays (cash on delivery)</span><span className="mono">{formatLkr(o.totalCents)}</span></div>
-              <div className="neg"><span>Smart Price (supplier + Smarttime)</span><span className="mono">−{formatLkr(d.money.smartCents)}</span></div>
+              <div className="neg"><span>Company price (supplier + Smarttime)</span><span className="mono">−{formatLkr(d.money.smartCents)}</span></div>
               <div><span>Your gross margin</span><span className="mono">{formatLkr(d.money.grossCents)}</span></div>
               <div className="neg"><span>Delivery cost (estimate)</span><span className="mono">−{formatLkr(d.money.deliveryCostCents)}</span></div>
               {d.money.deliveryChargeCents > 0 && <div><span>Delivery charge paid by the customer</span><span className="mono">+{formatLkr(d.money.deliveryChargeCents)}</span></div>}

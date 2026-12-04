@@ -63,7 +63,7 @@ export async function reviewShop(db: Db, actor: Actor, shopId: string, decision:
   need(actor, "sellers.review");
   const t = SHOP_TRANSITIONS[decision];
   if (!t) throw new BusinessError("Unknown decision.");
-  if (decision === "suspend" && !reason?.trim()) throw new BusinessError("Give a reason; the seller will see it.", "reason_required", "reason");
+  if (decision === "suspend" && !reason?.trim()) throw new BusinessError("Give a reason; the reseller will see it.", "reason_required", "reason");
   const [row] = await db.update(shops).set({ status: t.to, updatedAt: ctx.now ?? new Date() })
     .where(and(eq(shops.id, shopId), inArray(shops.status, [...t.from]))).returning();
   if (!row) throw new BusinessError("This shop is not in a state where that applies. Reload the page.", "state");

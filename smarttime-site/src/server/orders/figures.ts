@@ -19,8 +19,8 @@ export function orderFigures(lines: readonly FigureLine[], o: { seller: boolean;
   let sales = 0, cost = 0, margin = 0;
   for (const l of lines) {
     if (!Number.isInteger(l.qty) || l.qty < 1) throw new RangeError("qty must be a positive whole number");
-    whole(l.priceCents, "price"); whole(l.costCents, "cost"); whole(l.smartCents, "Smart Price");
-    if (l.smartCents < l.costCents || l.priceCents < l.smartCents) throw new RangeError("price must be at least the Smart Price, which must be at least the cost");
+    whole(l.priceCents, "price"); whole(l.costCents, "cost"); whole(l.smartCents, "Company price");
+    if (l.smartCents < l.costCents || l.priceCents < l.smartCents) throw new RangeError("price must be at least the Company price, which must be at least the cost");
     sales += l.priceCents * l.qty;
     cost += l.costCents * l.qty;
     margin += (l.smartCents - l.costCents) * l.qty;

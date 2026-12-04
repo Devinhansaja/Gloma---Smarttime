@@ -128,7 +128,7 @@ export async function deliverySettingsAction(_: FormState, fd: FormData): Promis
     if (cost === null) throw new BusinessError("Enter the courier cost in rupees, e.g. 350.", "invalid", "cost");
     if (charge === null) throw new BusinessError("Enter the delivery charge in rupees, or 0.", "invalid", "charge");
     await svc.setDeliverySettings(await getDb(), actor, { costCents: cost, chargeCents: charge }, await requestCtx());
-    revalidatePath("/admin/pricing");
+    revalidatePath("/admin/couriers");
     return { done: true, code: "saved" };
   });
 }

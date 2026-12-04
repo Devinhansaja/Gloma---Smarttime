@@ -60,7 +60,7 @@ export default function ProductEditor({ organizationId, product, categories, loc
         </div>
         <div>
           <p className="s-label" style={{ marginBottom: ".5rem" }}>Variants · your supplier price per unit</p>
-          <p className="s-field__hint" style={{ marginBottom: ".6rem" }}>Suggested retail price is what Smarttime&apos;s own shop charges. Lowest allowed price stops sellers going below it. Both are optional.</p>
+          <p className="s-field__hint" style={{ marginBottom: ".6rem" }}>Suggested retail price is what Smarttime&apos;s own shop charges. Lowest allowed price stops resellers going below it. Both are optional.</p>
           <div className="p-variants">
             {vs.map((v, i) => (
               <div key={v.id ?? `n${i}`} className="p-variant" data-off={!v.active}>

@@ -138,13 +138,13 @@ export default function ProductView({ p, related, back }: { p: StoreItem; relate
             <section className="s-studio" aria-labelledby="studio-title">
               <div className="s-studio__head">
                 <div>
-                  <p className="s-label">For sellers · Margin calculator</p>
+                  <p className="s-label">For resellers · Margin calculator</p>
                   <h2 id="studio-title">Try a price, see your margin</h2>
                 </div>
                 <Icon id="coins" size={30} />
               </div>
               <div className="s-studio__row">
-                <div><span className="s-label">Smart Price</span><b>{rs(smart)}</b></div>
+                <div><span className="s-label">Company price</span><b>{rs(smart)}</b></div>
                 <div><span className="s-label">You sell at</span><b>{rs(sell)}</b></div>
                 <div><span className="s-label">Your margin</span><b className="up">{rs(prof)} · {marginPct(sell, smart)}%</b></div>
               </div>
@@ -154,7 +154,7 @@ export default function ProductView({ p, related, back }: { p: StoreItem; relate
               <div className="s-range__ends"><span>{rs(Math.ceil(smart))}</span><span>Shown here {rs(v.price)}</span><span>{rs(Math.max(Math.ceil(smart) + 50, Math.round(v.price * 2)))}</span></div>
               <div className="s-studio__foot">
                 <p>Before delivery and other fees. The supplier may set a higher lowest price.</p>
-                <Link className="s-btn s-btn--sm s-btn--line" href={`/seller/products?tab=discover&q=${encodeURIComponent(p.name)}`}><Icon id="store" size={16} /> Add in Seller hub</Link>
+                <Link className="s-btn s-btn--sm s-btn--line" href={`/seller/products?tab=discover&q=${encodeURIComponent(p.name)}`}><Icon id="store" size={16} /> Add in Reseller hub</Link>
               </div>
             </section>
           )}

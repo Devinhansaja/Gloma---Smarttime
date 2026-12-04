@@ -65,7 +65,7 @@ export default function ListingDialog({ mode, shopId, handle, product, listing, 
                 <fieldset key={v.id} className="lp-var">
                   <legend>{v.label}<span className="mono"> · {v.stock > 0 ? `${v.stock} in stock` : "out of stock"}</span></legend>
                   <dl className="lp-facts">
-                    <div><dt>Smart Price</dt><dd className="mono">{rs(v.smart)}</dd></div>
+                    <div><dt>Company price</dt><dd className="mono">{rs(v.smart)}</dd></div>
                     <div><dt>Lowest allowed</dt><dd className="mono">{rs(v.lowest)}</dd></div>
                     <div><dt>Suggested retail</dt><dd className="mono">{v.recommended !== null ? rs(v.recommended) : "—"}</dd></div>
                   </dl>

@@ -32,7 +32,7 @@ export default function StoreFooter() {
             <ul>
               <li><Link href="/create-shop">Create your own shop</Link></li>
               <li><Link href="/signin">Sign in</Link></li>
-              <li><Link href="/seller">Seller hub</Link></li>
+              <li><Link href="/seller">Reseller hub</Link></li>
               <li><Link href="/">About Smarttime</Link></li>
             </ul>
           </div>

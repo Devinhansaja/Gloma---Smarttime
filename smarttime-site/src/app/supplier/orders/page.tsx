@@ -47,7 +47,7 @@ export default async function SupplierOrders({ searchParams }: { searchParams: P
                   {tab === "dispatched" ? <span><GroupPill status={g.status} /></span>
                     : <span className={late ? "o-late" : "o-sub"}>{g.dueBy ? `${late ? "Overdue: was due" : "Dispatch by"} ${day(g.dueBy)}` : "No dispatch target set"}</span>}
                 </div>
-                {held && <div className="o-warn">On hold: {holdReason}. Don&apos;t send it until the seller resumes it.</div>}
+                {held && <div className="o-warn">On hold: {holdReason}. Don&apos;t send it until the reseller resumes it.</div>}
                 {shipment && <p className="o-sub">{shipment.courier} · waybill <span className="mono">{shipment.tracking}</span>{shipment.status === "booked" ? " · booked, not handed over" : g.dispatchedAt ? ` · handed over ${day(g.dispatchedAt)}` : ""}</p>}
                 <table>
                   <tbody>

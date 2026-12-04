@@ -95,8 +95,8 @@ Service layer: `src/server/logistics/service.ts` (`createProvider`, `setProvider
 | `/supplier-signup` | Public |
 | `/admin/suppliers`, `/admin/products`, `/admin/categories`, `/admin/sellers`, `/admin/users`, `/admin/audit-logs` | Staff with the matching permission (+ two-step) |
 | `/shop`, `/shop/[slug]`, `/s/[handle]`, `/s/[handle]/[slug]` | Public; unknown products and unapproved shops are 404 |
-| `/seller/products` (`?tab=discover`, `q`, `cat`, `sort`, `stock`), `/seller/shop` | `seller.access`, own shop only |
-| `/admin/pricing` (`?history=1`) | `pricing.manage` (+ two-step) |
+| `/seller/products` (all products by default; `?tab=mine` for the reseller's own; `q`, `cat`, `sort`, `stock`), `/seller/shop` | `seller.access`, own shop only |
+| `/admin/products/[id]`: approve with company prices, change prices | `products.review` (+ two-step) |
 | `/checkout` | Public; closed until delivery figures are set |
 | `/orders/[key]` | Anyone holding the key (the customer); noindex, no referrer |
 | `/seller/orders`, `/seller/orders/[id]`, `/seller/orders/new` | `seller.orders.manage`, own shop only |

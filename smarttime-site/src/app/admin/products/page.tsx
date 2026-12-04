@@ -15,7 +15,7 @@ export default async function ProductQueue({ searchParams }: { searchParams: Pro
   const rows = await reviewQueue(await getDb(), actorOf(auth), status);
   return (
     <>
-      <PageHead kicker="Admin" title="Product review" lead="Oldest submissions first. Approved products become available to sellers in the next phase." />
+      <PageHead kicker="Admin" title="Product review" lead="Oldest submissions first. Approving a product needs its company price; it is then listed on smarttime.lk and available to resellers." />
       <Tabs current={status} items={FILTERS.map(([k, l]) => ({ key: k, label: l, href: `/admin/products?status=${k}` }))} />
       {rows.length === 0 ? <Empty>Nothing here.</Empty> : (
         <div className="p-scroll"><table className="p-table">

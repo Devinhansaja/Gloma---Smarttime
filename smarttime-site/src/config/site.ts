@@ -72,7 +72,7 @@ export const site = {
   nav: [
     { label: "About", href: "#about" },
     { label: "Features", href: "#features" },
-    { label: "For sellers", href: "#sellers" },
+    { label: "For resellers", href: "#sellers" },
     { label: "Categories", href: "#categories" },
     { label: "How it works", href: "#how" },
     { label: "FAQ", href: "#faq" },
@@ -97,7 +97,7 @@ export const site = {
     kicker: "About Smarttime",
     title: ["An online store for everyone.", "A business for anyone."],
     body: [
-      "Smarttime.lk brings shoppers and sellers to one Sri Lankan marketplace. Customers browse, search and order from a wide catalogue. Sellers open their own shop and sell the same products without holding inventory.",
+      "Smarttime.lk brings shoppers and resellers to one Sri Lankan marketplace. Customers browse, search and order from a wide catalogue. Resellers open their own shop and sell the same products without holding inventory.",
       "The catalogue spans imported items, locally manufactured goods and branded products, organised in Sinhala and English categories so every customer finds what they need.",
     ],
     // Figures shown on smarttime.lk on 3 Dec 2026. Update them as the catalogue grows.
@@ -113,11 +113,11 @@ export const site = {
   features: {
     kicker: "Why Smarttime",
     title: "Everything you need to sell online",
-    intro: "The tools sellers already use on Smarttime.lk, from listing a product to getting paid.",
+    intro: "The tools resellers already use on Smarttime.lk, from listing a product to getting paid.",
     // From the store's seller and admin screens (screen recording, 3 Dec 2026).
     items: [
-      { icon: "store", title: "Your own shop link", copy: "Every seller gets a shop on Smarttime with its own link to share with customers." },
-      { icon: "coins", title: "See your profit first", copy: "Each product shows its selling price, your Smart Price and the profit you make, before you sell it." },
+      { icon: "store", title: "Your own shop link", copy: "Every reseller gets a shop on Smarttime with its own link to share with customers." },
+      { icon: "coins", title: "See your profit first", copy: "Each product shows its selling price, your Company price and the profit you make, before you sell it." },
       { icon: "box", title: "No upfront stock", copy: "Sell from the Smarttime catalogue without buying inventory first. That is the dropshipping model." },
       { icon: "share", title: "One-tap sharing", copy: "Share any product to Facebook or WhatsApp straight from its page." },
       { icon: "truck", title: "Cash on delivery & tracking", copy: "Customers pay cash on delivery. Every order gets a courier and a tracking ID." },
@@ -126,10 +126,10 @@ export const site = {
   },
 
   sellerTools: {
-    kicker: "Built for sellers",
+    kicker: "Built for resellers",
     title: ["Know your profit.", "Track every order."],
     copy: "Every product in the catalogue shows what you sell it for, what it costs you and what you keep. Once a customer orders, you follow it from Pending to Courier to Delivered.",
-    points: ["Selling price, Smart Price and profit on every product", "Courier name and tracking ID on every order", "Printable invoice for each order", "Order history in your account"],
+    points: ["Selling price, Company price and profit on every product", "Courier name and tracking ID on every order", "Printable invoice for each order", "Order history in your account"],
     example: { product: "Example product", selling: 4250, smart: 3500 },
     statuses: ["Pending", "Courier", "Delivered"],
     cta: { label: "Create your own shop", href: SIGNUP },
@@ -160,7 +160,7 @@ export const site = {
     title: "From sign-up to doorstep in four steps",
     steps: [
       { title: "Create your shop", copy: "Sign up through Create your own shop. Your shop gets its own link on Smarttime.", video: clip("seller", [1440, 1080]) },
-      { title: "Choose your products", copy: "Pick products from the catalogue. Each one shows your Smart Price and the profit you make on it.", video: clip("warehouse", [1440, 1080]) },
+      { title: "Choose your products", copy: "Pick products from the catalogue. Each one shows your Company price and the profit you make on it.", video: clip("warehouse", [1440, 1080]) },
       { title: "Share and sell", copy: "Share products to Facebook and WhatsApp in one tap. Customers order and pay cash on delivery.", video: clip("dispatch", [1440, 1080]) },
       { title: "We deliver, you earn", copy: "The order goes out by courier with a tracking ID. Follow it to Delivered, and your profit is paid out to you.", video: clip("delivery", [1440, 1080]) }, // CONFIRM
     ],
@@ -172,7 +172,7 @@ export const site = {
     items: [
       {
         tone: "navy",
-        title: "Dropshipping for sellers",
+        title: "Dropshipping for resellers",
         copy: "Launch an online business without inventory. Open your shop, choose products and focus on finding customers.",
         points: ["Your own shop link", "Profit shown on every product", "One-tap Facebook & WhatsApp sharing", "No stock to buy upfront"],
         cta: { label: "Create your own shop", href: SIGNUP },
@@ -213,7 +213,7 @@ export const site = {
     },
     {
       q: "How much do I earn on a sale?",
-      a: "Every product shows a selling price and a Smart Price. The difference is your profit, and it is shown on the product before you list it.",
+      a: "Every product shows a selling price and a Company price. The difference is your profit, and it is shown on the product before you list it.",
     },
     {
       q: "How do customers pay, and how are orders delivered?",

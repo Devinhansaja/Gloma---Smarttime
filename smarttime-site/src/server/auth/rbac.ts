@@ -32,7 +32,7 @@ export const PERMISSIONS = [
   // supplier (scoped to their organisation)
   "supplier.access", "supplier.profile.manage", "supplier.staff.manage", "supplier.products.manage",
   "supplier.inventory.manage", "supplier.orders.fulfil", "supplier.finance.read",
-  // seller (scoped to their shop)
+  // reseller (scoped to their shop)
   "seller.access", "seller.shop.manage", "seller.products.manage", "seller.orders.manage", "seller.finance.read", "seller.payouts.request",
   // customer
   "customer.orders.read",

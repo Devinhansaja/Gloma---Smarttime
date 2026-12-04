@@ -14,7 +14,7 @@ export default async function SupplierProducts({ searchParams }: { searchParams:
   const rows = status === "all" ? all : all.filter((p) => p.status === status);
   return (
     <>
-      <PageHead kicker="Supplier" title="Products" lead="Your catalogue. Sellers see a product only after Smarttime approves it."
+      <PageHead kicker="Supplier" title="Products" lead="Your catalogue. Resellers see a product only after Smarttime approves it."
         actions={<><Link className="p-btn p-btn--line" href="/supplier/products/import">Import CSV</Link><Link className="p-btn" href="/supplier/products/new">Add product</Link></>} />
       {archived && <p className="s-ok" role="status" style={{ marginBottom: "1rem" }}>Product archived.</p>}
       <Tabs current={status} items={FILTERS.map(([k, l]) => ({ key: k, label: `${l} (${k === "all" ? all.length : all.filter((p) => p.status === k).length})`, href: k === "all" ? "/supplier/products" : `/supplier/products?status=${k}` }))} />

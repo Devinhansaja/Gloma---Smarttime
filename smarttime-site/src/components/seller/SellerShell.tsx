@@ -29,13 +29,13 @@ export default function SellerShell({ account, children }: { account: SellerAcco
   return (
     <AccountCtx.Provider value={account}>
     <div className="d-shell">
-      <aside className="d-side" aria-label="Seller hub">
+      <aside className="d-side" aria-label="Reseller hub">
         <Link href="/" aria-label="Smarttime.lk home"><Logo tone="light" /></Link>
         <div className="d-side__shop">
           <b>{account.shop?.name ?? "No shop yet"}</b>
           {account.shop && <span>/s/{account.shop.handle}</span>}
         </div>
-        <nav className="d-nav" aria-label="Seller sections">
+        <nav className="d-nav" aria-label="Reseller sections">
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={isCur(n.href) ? "page" : undefined}>
               <Icon id={n.icon} size={19} /> {n.label}
@@ -58,7 +58,7 @@ export default function SellerShell({ account, children }: { account: SellerAcco
           <Link href="/shop" style={{ marginLeft: "auto", fontSize: ".85rem", fontWeight: 600 }}>Catalogue</Link>
           <form action={signOutAction}><button type="submit" style={{ fontSize: ".85rem", fontWeight: 600, marginLeft: ".9rem" }}>Sign out</button></form>
         </div>
-        <nav className="d-tabs" aria-label="Seller sections">
+        <nav className="d-tabs" aria-label="Reseller sections">
           {NAV.map((n) => <Link key={n.href} href={n.href} aria-current={isCur(n.href) ? "page" : undefined}>{n.label}</Link>)}
         </nav>
         <main id="main" className="d-main">

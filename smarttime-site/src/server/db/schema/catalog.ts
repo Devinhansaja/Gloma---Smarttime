@@ -88,6 +88,7 @@ export const productVariants = pgTable("product_variants", {
   costCents: cents("cost_cents").notNull(), // supplier's price to Smarttime
   recommendedCents: cents("recommended_cents"), // suggested retail price (also the /shop price)
   minPriceCents: cents("min_price_cents"), // lowest selling price the supplier permits, if any
+  smartCents: cents("smart_cents"), // Smarttime's price to resellers (company price), set by an admin when approving
   weightGrams: integer("weight_grams"),
   active: boolean("active").notNull().default(true),
   createdAt: created(),
@@ -98,6 +99,7 @@ export const productVariants = pgTable("product_variants", {
   check("product_variants_cost_positive", sql`${t.costCents} > 0`),
   check("product_variants_recommended_positive", sql`${t.recommendedCents} IS NULL OR ${t.recommendedCents} > 0`),
   check("product_variants_min_price_positive", sql`${t.minPriceCents} IS NULL OR ${t.minPriceCents} > 0`),
+  check("product_variants_smart_positive", sql`${t.smartCents} IS NULL OR ${t.smartCents} > 0`),
   check("product_variants_weight_positive", sql`${t.weightGrams} IS NULL OR ${t.weightGrams} > 0`),
   check("product_variants_sku_format", sql`${t.sku} ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'`),
 ]);

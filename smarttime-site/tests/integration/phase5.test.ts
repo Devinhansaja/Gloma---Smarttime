@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { and, eq, sql } from "drizzle-orm";
 import { testDb } from "../support/db";
+import { approveAt } from "../support/approve";
 import type { Db } from "@/server/db/open";
 import { auditLogs, courierEvents, courierProviders, emailOutbox, fulfilmentGroups, inventoryBalances, orders, productImages, shipments, userRoles, users, warehouses } from "@/server/db/schema";
 import { grantsOf, registerSeller, type Ctx } from "@/server/auth/service";
@@ -10,7 +11,6 @@ import * as supplier from "@/server/supplier/service";
 import * as catalog from "@/server/catalog/service";
 import * as inventory from "@/server/inventory/service";
 import * as admin from "@/server/admin/service";
-import * as pricing from "@/server/pricing/service";
 import * as market from "@/server/marketplace/service";
 import * as svc from "@/server/orders/service";
 import * as ship from "@/server/logistics/service";
@@ -53,7 +53,7 @@ async function product(owner: Actor, org: string, name: string, sku: string, cos
   const id = (await catalog.createProduct(db, owner, org, { name, description: `${name} for the shipping tests, with enough words.`, categoryId: cat, dispatchDays: 2, variants: [{ sku, optionLabel: "", costCents: cost, recommendedCents: recommended }] }, ctx))!;
   await db.insert(productImages).values({ productId: id, storageKey: `products/${sku}.webp`, contentType: "image/webp", width: 800, height: 800, bytes: 1000 });
   await catalog.submitProduct(db, owner, id, ctx);
-  await catalog.reviewProduct(db, adminA, id, "approve", null, ctx);
+  await approveAt(db, adminA, id, ctx);
   const p = await catalog.getProduct(db, owner, id);
   const [wh] = await db.select().from(warehouses).where(eq(warehouses.organizationId, org));
   if (stock) await inventory.adjustStock(db, owner, { variantId: p!.variants[0].id, warehouseId: wh.id, delta: stock, reason: "opening" }, ctx);
@@ -87,7 +87,6 @@ beforeAll(async () => {
   cat = (await catalog.saveCategory(db, adminA, { name: "Watches", slug: "watches" }, ctx)).id;
   ({ owner: ownerA, org: orgA } = await supplierOrg("a@p5.test", "Supplier A"));
   ({ owner: ownerC, org: orgC } = await supplierOrg("c@p5.test", "Supplier C"));
-  await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx);
   watch = await product(ownerA, orgA, "Smart Watch", "SW-1", LKR(2000), 100, LKR(3900));
   lamp = await product(ownerC, orgC, "Desk Lamp", "DL-1", LKR(1000), 10, LKR(1800));
   const r = await registerSeller(db, { fullName: "Seller B", email: "b@p5.test", phone: "0771234567", password: "seller pass 1", shopName: "Shop B", handle: "seller-b", district: "Kandy", acceptTerms: true }, ctx, { autoApprove: false, appUrl: APP });
@@ -375,5 +374,22 @@ describe("lists and manifests", () => {
     expect((await ship.manifestCsv(db, supportA, manualCourier, null, ctx)).count).toBeGreaterThanOrEqual(1);
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.action, "shipment.manifest_exported"));
     expect(logs.length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("supplier dashboard", () => {
+  it("counts what was delivered as sold, at the supplier's price, and the rest as on the way", async () => {
+    const { supplierDashboard, SOLD, IN_PROGRESS } = await import("@/server/supplier/dashboard");
+    const d = await supplierDashboard(db, orgA);
+    const rows = await db.execute(sql`
+      select o.status, sum(i.qty)::int as units, sum(i.qty * i.unit_cost_cents)::bigint as cents
+      from order_items i join fulfilment_groups g on g.id = i.group_id join orders o on o.id = i.order_id
+      where g.organization_id = ${orgA} group by o.status`);
+    const sum = (sts: readonly string[], k: "units" | "cents") => (rows.rows as { status: string; units: number; cents: string }[])
+      .filter((r) => sts.includes(r.status)).reduce((s, r) => s + Number(r[k]), 0);
+    expect(d.totals.soldUnits).toBeGreaterThan(0); // the delivered order above
+    expect(d.totals).toEqual({ soldUnits: sum(SOLD, "units"), soldCents: sum(SOLD, "cents"), goingUnits: sum(IN_PROGRESS, "units"), goingCents: sum(IN_PROGRESS, "cents") });
+    expect(d.rows.every((r) => r.lastAt instanceof Date)).toBe(true);
+    expect((await supplierDashboard(db, orgC)).rows.every((r) => r.productId !== watch.id)).toBe(true); // only its own products
   });
 });

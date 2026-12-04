@@ -14,7 +14,6 @@ import {
 import { audit, type Ctx } from "../auth/service";
 import { BusinessError, type Actor } from "../auth/actor";
 import { AccessDenied, canAccessShop } from "../auth/rbac";
-import { pricer, type Pricer } from "../pricing/service";
 import { checkSellingPrice, lowestSellingPrice } from "../pricing/engine";
 
 // ---------------------------------------------------------------- loading sellable products
@@ -42,7 +41,7 @@ async function categoryIds(db: Db, slug: string) {
 }
 
 /** Approved products of approved suppliers with their active variants, available stock, photos and Smart Prices. */
-export async function loadSellable(db: Db, f: { productIds?: string[]; slug?: string; search?: string; categorySlug?: string; limit?: number } = {}, pr?: Pricer): Promise<Sellable[]> {
+export async function loadSellable(db: Db, f: { productIds?: string[]; slug?: string; search?: string; categorySlug?: string; limit?: number } = {}): Promise<Sellable[]> {
   const conds: SQL[] = [eq(products.status, "approved"), eq(organizations.status, "approved")];
   if (f.productIds) { if (!f.productIds.length) return []; conds.push(inArray(products.id, f.productIds)); }
   if (f.slug) conds.push(eq(products.slug, f.slug));
@@ -62,11 +61,10 @@ export async function loadSellable(db: Db, f: { productIds?: string[]; slug?: st
     .where(and(...conds)).orderBy(desc(products.reviewedAt), asc(products.name)).limit(f.limit ?? 500);
   if (!rows.length) return [];
   const ids = rows.map((r) => r.p.id);
-  const [vs, imgs, prc] = await Promise.all([
+  const [vs, imgs] = await Promise.all([
     db.select().from(productVariants).where(and(inArray(productVariants.productId, ids), eq(productVariants.active, true))).orderBy(asc(productVariants.createdAt)),
     db.select({ id: productImages.id, productId: productImages.productId, width: productImages.width, height: productImages.height, tint: productImages.tint })
       .from(productImages).where(inArray(productImages.productId, ids)).orderBy(asc(productImages.sortOrder), asc(productImages.createdAt)),
-    pr ? Promise.resolve(pr) : pricer(db),
   ]);
   const stock = vs.length ? await db.select({ variantId: inventoryBalances.variantId, n: sql<number>`coalesce(sum(${inventoryBalances.onHand} - ${inventoryBalances.reserved}), 0)::int` })
     .from(inventoryBalances).innerJoin(warehouses, eq(warehouses.id, inventoryBalances.warehouseId))
@@ -76,7 +74,7 @@ export async function loadSellable(db: Db, f: { productIds?: string[]; slug?: st
   return rows.flatMap(({ p, supplierName, categorySlug, categoryName }) => {
     const variants = vs.filter((v) => v.productId === p.id).map((v) => ({
       id: v.id, sku: v.sku, optionLabel: v.optionLabel, costCents: v.costCents, recommendedCents: v.recommendedCents, minPriceCents: v.minPriceCents,
-      stock: stockOf.get(v.id) ?? 0, smartCents: prc.smartFor(p.organizationId, p.categoryId, v.costCents),
+      stock: stockOf.get(v.id) ?? 0, smartCents: v.smartCents,
     }));
     if (!variants.length) return [];
     return [{

@@ -681,6 +681,27 @@
 .p-dl { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: .45rem 1rem; font-size: .9rem; }
 .p-dl dt { color: var(--muted); }
 .p-dl dd { margin: 0; overflow-wrap: anywhere; color: var(--ink); }
+
+/* Admin: store preview of a product under review (components/admin/ProductPreview.tsx) */
+.pv { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.4rem; align-items: start; }
+.pv__media > img, .pv__none { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--tint); border-radius: 14px; display: block; }
+.pv__none { display: grid; place-items: center; color: var(--muted); font-size: .9rem; }
+.pv__thumbs { list-style: none; padding: 0; margin: .6rem 0 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.pv__thumbs img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--rule); display: block; }
+.pv__kicker { font-size: .75rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 .4rem; }
+.pv__info h3 { font-size: 1.5rem; line-height: 1.15; margin: 0 0 .5rem; }
+.pv__price { font-family: var(--mono, ui-monospace, monospace); font-size: 1.25rem; font-weight: 700; margin: 0 0 .8rem; }
+.pv__muted { font-family: inherit; font-size: .9rem; font-weight: 400; color: var(--bad); }
+.pv__blurb { margin: 0 0 .8rem; color: var(--ink); }
+.pv__opts { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 .8rem; }
+.pv__opts span { border: 1px solid var(--rule); border-radius: 999px; padding: .2rem .7rem; font-size: .82rem; }
+.pv__details { margin: 0 0 .8rem; padding-left: 1.2rem; font-size: .9rem; display: grid; gap: .25rem; }
+.pv__facts { display: grid; gap: .3rem; margin: 0 0 .8rem; font-size: .88rem; }
+.pv__facts div { display: flex; gap: .6rem; }
+.pv__facts dt { color: var(--muted); min-width: 5.5rem; }
+.pv__facts dd { margin: 0; }
+.pv__note { font-size: .8rem; color: var(--muted); margin: 0; }
+@media (max-width: 760px) { .pv { grid-template-columns: 1fr; } }
 .p-check { display: flex; gap: .6rem; align-items: flex-start; font-size: .9rem; }
 .p-check b { display: inline-flex; width: 1.3rem; height: 1.3rem; border-radius: 50%; align-items: center; justify-content: center; font-size: .75rem; flex: none; background: var(--paper-2); color: var(--muted); }
 .p-check[data-done="true"] b { background: var(--good-bg); color: var(--good); }
@@ -745,6 +766,21 @@
   .lp-row > :nth-child(5)::before { content: "Est. margin "; color: var(--muted); font-family: var(--mono); font-size: .7rem; }
   .lp-row > .d-acts { grid-column: 1 / -1; }
 }
+/* Reseller hub: every product as a card (seller/products, default view) */
+.lp-grid { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1rem; }
+.lp-card { border: 1px solid var(--rule); border-radius: 18px; overflow: hidden; background: var(--card); display: flex; flex-direction: column; }
+.lp-card__img { position: relative; aspect-ratio: 1; background: var(--tint, #eceae4); }
+.lp-card__img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lp-card__tag { position: absolute; top: .6rem; left: .6rem; background: var(--good-bg); color: var(--good); font-size: .72rem; font-weight: 700; padding: .2rem .55rem; border-radius: 999px; }
+.lp-card__body { padding: .85rem .9rem 1rem; display: grid; gap: .45rem; }
+.lp-card__cat, .lp-card__meta, .lp-card__hint { color: var(--muted); font-size: .76rem; }
+.lp-card__name { font-size: .98rem; line-height: 1.25; }
+.lp-card__prices { margin: 0; display: grid; gap: .2rem; font-size: .84rem; }
+.lp-card__prices div { display: flex; justify-content: space-between; gap: .5rem; }
+.lp-card__prices dt { color: var(--muted); }
+.lp-card__prices dd { margin: 0; }
+.lp-card__prices div:first-child dd { font-weight: 700; font-size: .95rem; color: var(--ink); }
+.lp-card__acts { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .2rem; }
 .lp-mine { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
 .lp-item { border: 1px solid var(--rule); border-radius: 18px; padding: 1rem; display: grid; gap: .8rem; background: var(--card); }
 .lp-item[data-hidden="true"] { border-style: dashed; }

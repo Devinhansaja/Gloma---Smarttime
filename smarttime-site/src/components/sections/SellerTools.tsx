@@ -28,14 +28,14 @@ export default function SellerTools() {
 
         {/* Illustration of the seller screens; the figures are an example, not real data. */}
         <div className="tools__stage" data-reveal="zoom">
-          <figure className="tcard tcard--product" aria-label={`Example: selling price Rs ${rs(t.example.selling)}, Smart Price Rs ${rs(t.example.smart)}, your profit Rs ${rs(profit)}`}>
+          <figure className="tcard tcard--product" aria-label={`Example: selling price Rs ${rs(t.example.selling)}, Company price Rs ${rs(t.example.smart)}, your profit Rs ${rs(profit)}`}>
             <span className="tcard__tag">Example</span>
             <div className="tcard__thumb" aria-hidden="true"><Icon id="box" size={40} /></div>
             <div className="tcard__body" aria-hidden="true">
               <p className="tcard__title">{t.example.product}</p>
               <dl className="tcard__prices">
                 <div><dt>Selling price</dt><dd>Rs {rs(t.example.selling)}</dd></div>
-                <div><dt>Smart Price</dt><dd className="is-smart">Rs {rs(t.example.smart)}</dd></div>
+                <div><dt>Company price</dt><dd className="is-smart">Rs {rs(t.example.smart)}</dd></div>
                 <div className="is-profit"><dt>Your profit</dt><dd>Rs <span data-count={profit} data-format="lk">{rs(profit)}</span></dd></div>
               </dl>
               <div className="tcard__share">

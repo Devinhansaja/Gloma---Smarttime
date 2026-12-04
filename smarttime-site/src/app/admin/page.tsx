@@ -28,7 +28,7 @@ export default async function AdminHome() {
       <p style={{ color: "var(--muted)", marginTop: ".4rem" }}>Live counts from the platform database.</p>
       <div className="p-stats">
         <div className="p-stat"><span>Accounts</span><b>{u.n}</b></div>
-        <div className="p-stat"><span>Seller shops</span><b>{s.n}</b></div>
+        <div className="p-stat"><span>Reseller shops</span><b>{s.n}</b></div>
         <Link className="p-stat" href="/admin/sellers?status=pending_approval"><span>Shops awaiting approval →</span><b>{pending.n}</b></Link>
         <div className="p-stat"><span>Supplier organisations</span><b>{orgs.n}</b></div>
         <Link className="p-stat" href="/admin/suppliers?status=under_review"><span>Suppliers to review →</span><b>{orgQueue.n}</b></Link>

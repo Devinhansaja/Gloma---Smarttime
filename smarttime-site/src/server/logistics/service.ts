@@ -106,7 +106,7 @@ export async function bookShipment(db: Db, actor: Actor, groupId: string, input:
   const now = ctx.now ?? new Date();
   const s = await db.transaction(async (tx) => {
     const o = await locked(tx, g.orderId);
-    if (o.status === "on_hold") throw new BusinessError(`This order is on hold: ${o.holdReason ?? "ask the seller"}.`, "on_hold");
+    if (o.status === "on_hold") throw new BusinessError(`This order is on hold: ${o.holdReason ?? "ask the reseller"}.`, "on_hold");
     if (o.status === "cancelled") throw new BusinessError("This order was cancelled.", "cancelled");
     const [cur] = await tx.select().from(fulfilmentGroups).where(eq(fulfilmentGroups.id, g.id)).for("update");
     if (!["packed", "ready_for_dispatch"].includes(cur.status)) throw new BusinessError("Pack the parcel before booking a courier.", "not_packed");

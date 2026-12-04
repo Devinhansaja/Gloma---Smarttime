@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { testDb } from "../support/db";
+import { approveAt } from "../support/approve";
 import type { Db } from "@/server/db/open";
-import { auditLogs, inventoryBalances, pricingRules, productImages, userRoles, users, warehouses } from "@/server/db/schema";
+import { auditLogs, inventoryBalances, productImages, userRoles, users, warehouses } from "@/server/db/schema";
 import { grantsOf, registerSeller, type Ctx } from "@/server/auth/service";
 import { AccessDenied, type Role } from "@/server/auth/rbac";
 import type { Actor } from "@/server/auth/actor";
@@ -10,7 +11,6 @@ import * as supplier from "@/server/supplier/service";
 import * as catalog from "@/server/catalog/service";
 import * as inventory from "@/server/inventory/service";
 import * as admin from "@/server/admin/service";
-import * as pricing from "@/server/pricing/service";
 import * as market from "@/server/marketplace/service";
 import * as shopSvc from "@/server/marketplace/shop";
 import { toStoreItem } from "@/server/marketplace/views";
@@ -40,7 +40,7 @@ async function approvedProduct(name: string, sku: string, cost: number, opts: { 
   }, ctx))!;
   await db.insert(productImages).values({ productId: id, storageKey: `products/${sku.toLowerCase()}.webp`, contentType: "image/webp", width: 800, height: 800, bytes: 1000 });
   await catalog.submitProduct(db, owner, id, ctx);
-  await catalog.reviewProduct(db, adminA, id, "approve", null, ctx);
+  await approveAt(db, adminA, id, ctx);
   const p = await catalog.getProduct(db, owner, id);
   if (opts.stock) {
     const [wh] = await db.select().from(warehouses).where(eq(warehouses.organizationId, org));
@@ -71,54 +71,57 @@ beforeAll(async () => {
 });
 afterAll(async () => close());
 
-describe("pricing rules", () => {
-  it("without a rule a product has no Smart Price and can't be added", async () => {
-    const items = await market.discover(db, sellerB, shopB);
-    expect(items.find((i) => i.id === watch)?.smartFromCents).toBeNull();
-    await expect(market.addListing(db, sellerB, shopB, watch, [{ variantId: watchVariant, priceCents: LKR(4000) }], ctx)).rejects.toThrow(/priced/);
-  });
-
-  it("only pricing managers set rules", async () => {
+describe("company prices set when approving", () => {
+  it("approval needs a company price for every active variant, at or above the supplier price", async () => {
+    const id = (await catalog.createProduct(db, owner, org, {
+      name: "Glass Kettle", description: "Glass kettle for the acceptance test, with enough words.", categoryId: kettles,
+      variants: [{ sku: "GK-1", optionLabel: "", costCents: LKR(3000), recommendedCents: LKR(5000) }],
+    }, ctx))!;
+    await db.insert(productImages).values({ productId: id, storageKey: "products/gk-1.webp", contentType: "image/webp", width: 800, height: 800, bytes: 1000 });
+    await catalog.submitProduct(db, owner, id, ctx);
+    const [v] = (await catalog.getProduct(db, owner, id))!.variants;
+    await expect(catalog.reviewProduct(db, adminA, id, "approve", null, ctx)).rejects.toThrow(/company price/);
+    await expect(catalog.reviewProduct(db, adminA, id, "approve", null, ctx, [{ variantId: v.id, smartCents: LKR(2999) }])).rejects.toThrow(/below the supplier/);
+    await expect(catalog.reviewProduct(db, adminA, id, "approve", null, ctx, [{ variantId: v.id, smartCents: LKR(3200), retailCents: LKR(3100) }])).rejects.toThrow(/retail price/);
     for (const a of [sellerB, owner, supportA]) {
-      await expect(pricing.setRule(db, a, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx)).rejects.toBeInstanceOf(AccessDenied);
+      await expect(catalog.reviewProduct(db, a, id, "approve", null, ctx, [{ variantId: v.id, smartCents: LKR(3200) }])).rejects.toBeInstanceOf(AccessDenied);
     }
+    expect((await catalog.getProduct(db, owner, id))!.product.status).toBe("pending_review");
+    await catalog.reviewProduct(db, adminA, id, "approve", null, ctx, [{ variantId: v.id, smartCents: LKR(3250), retailCents: LKR(4900) }]);
+    const [w] = await market.loadSellable(db, { productIds: [id] });
+    expect(w.variants[0]).toMatchObject({ smartCents: LKR(3250), recommendedCents: LKR(4900) });
+    const [log] = await db.select().from(auditLogs).where(and(eq(auditLogs.action, "product.approved"), eq(auditLogs.targetId, id)));
+    expect(log.metadata).toMatchObject({ prices: [{ sku: "GK-1", smartCents: LKR(3250), retailCents: LKR(4900) }] });
   });
 
-  it("a global fixed margin gives the brief's Smart Price (2,000 + 200 = 2,200)", async () => {
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200), note: "test" }, ctx);
+  it("the brief's Smart Watch: supplier 2,000 + Smarttime 200 = company price 2,200", async () => {
     const [w] = await market.loadSellable(db, { productIds: [watch] });
     expect(w.variants[0].smartCents).toBe(LKR(2200));
   });
 
-  it("category rules (inherited by sub-categories) beat the global rule; supplier rules beat both", async () => {
-    await pricing.setRule(db, adminA, { scope: "category", categoryId: kitchen, feeType: "percent", percentBp: 1000 }, ctx);
-    let [w] = await market.loadSellable(db, { productIds: [watch] });
-    expect(w.variants[0].smartCents).toBe(LKR(2200)); // 10% of 2,000 = 200 as well
-    await pricing.setRule(db, adminA, { scope: "supplier", organizationId: org, feeType: "fixed", fixedCents: LKR(150) }, ctx);
-    [w] = await market.loadSellable(db, { productIds: [watch] });
-    expect(w.variants[0].smartCents).toBe(LKR(2150));
-    const supplierRule = (await pricing.listRules(db, adminA)).find((r) => r.scope === "supplier")!;
-    await pricing.endRule(db, adminA, supplierRule.id, ctx);
-    const kitchenRule = (await pricing.listRules(db, adminA)).find((r) => r.scope === "category")!;
-    await pricing.endRule(db, adminA, kitchenRule.id, ctx);
-    [w] = await market.loadSellable(db, { productIds: [watch] });
-    expect(w.variants[0].smartCents).toBe(LKR(2200));
+  it("admins change prices of approved products; others can't", async () => {
+    for (const a of [sellerB, owner, supportA]) {
+      await expect(catalog.setProductPrices(db, a, mug, [], ctx)).rejects.toBeInstanceOf(AccessDenied);
+    }
+    const [m] = await market.loadSellable(db, { productIds: [mug] });
+    await catalog.setProductPrices(db, adminA, mug, [{ variantId: m.variants[0].id, smartCents: LKR(650) }], ctx);
+    expect((await market.loadSellable(db, { productIds: [mug] }))[0].variants[0].smartCents).toBe(LKR(650));
+    expect(await db.select().from(auditLogs).where(and(eq(auditLogs.action, "product.prices_set"), eq(auditLogs.targetId, mug)))).toHaveLength(1);
   });
 
-  it("setting a rule again ends the old one and keeps the history", async () => {
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(250) }, ctx);
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx);
-    const all = await db.select().from(pricingRules).where(eq(pricingRules.scope, "global"));
-    expect(all.length).toBe(3);
-    expect(all.filter((r) => r.endedAt === null).length).toBe(1);
-    const logged = await db.select().from(auditLogs).where(eq(auditLogs.action, "pricing.rule_set"));
-    expect(logged.length).toBeGreaterThanOrEqual(5);
-  });
-
-  it("validates rule input", async () => {
-    await expect(pricing.setRule(db, adminA, { scope: "category", feeType: "fixed", fixedCents: 1 }, ctx)).rejects.toThrow(/category/);
-    await expect(pricing.setRule(db, adminA, { scope: "global", feeType: "percent", percentBp: 10_001 }, ctx)).rejects.toThrow(/0 to 100/);
-    await expect(pricing.setRule(db, adminA, { scope: "global", feeType: "percent", percentBp: 500, minFeeCents: 900, maxFeeCents: 100 }, ctx)).rejects.toThrow(/lowest/);
+  it("a supplier raising their price above the company price sends the product back to review; a lower price doesn't", async () => {
+    const edit = async (cost: number) => {
+      const p = (await catalog.getProduct(db, owner, mug))!;
+      return catalog.updateProduct(db, owner, mug, {
+        name: p.product.name, description: p.product.description, categoryId: p.product.categoryId,
+        variants: p.variants.map((v) => ({ id: v.id, sku: v.sku, optionLabel: v.optionLabel, costCents: cost, recommendedCents: LKR(9000) })),
+      }, ctx);
+    };
+    expect(await edit(LKR(600))).toMatchObject({ status: "approved", reReview: false });
+    // The supplier's new suggested retail doesn't replace the price Smarttime set.
+    expect((await market.loadSellable(db, { productIds: [mug] }))[0].variants[0].recommendedCents).toBeNull();
+    expect(await edit(LKR(700))).toMatchObject({ status: "pending_review", reReview: true });
+    await approveAt(db, adminA, mug, ctx);
   });
 });
 
@@ -192,12 +195,12 @@ describe("storefront", () => {
 
   it("a margin increase hides options priced below the new minimum until the seller updates them (prospective)", async () => {
     await market.updateListing(db, sellerB, (await market.myListings(db, sellerB, shopB))[0].listing.id, { prices: [{ variantId: watchVariant, priceCents: LKR(2300) }] }, ctx);
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(400) }, ctx);
+    await catalog.setProductPrices(db, adminA, watch, [{ variantId: watchVariant, smartCents: LKR(2400) }], ctx);
     expect(await market.shopCatalogue(db, shopB)).toHaveLength(0);
     const [m] = await market.myListings(db, sellerB, shopB);
     expect(m.issues).toContain("price_below_minimum");
     expect(m.visible).toBe(false);
-    await pricing.setRule(db, adminA, { scope: "global", feeType: "fixed", fixedCents: LKR(200) }, ctx);
+    await catalog.setProductPrices(db, adminA, watch, [{ variantId: watchVariant, smartCents: LKR(2200) }], ctx);
     expect(await market.shopCatalogue(db, shopB)).toHaveLength(1);
   });
 
@@ -209,7 +212,7 @@ describe("storefront", () => {
     }, ctx);
     expect(await market.shopCatalogue(db, shopB)).toHaveLength(0);
     expect((await market.myListings(db, sellerB, shopB))[0].issues).toEqual(["unavailable"]);
-    await catalog.reviewProduct(db, adminA, watch, "approve", null, ctx);
+    await approveAt(db, adminA, watch, ctx);
     expect(await market.shopCatalogue(db, shopB)).toHaveLength(1);
     await supplier.reviewSupplier(db, adminA, org, "suspend", "Paperwork expired", ctx);
     expect(await market.shopCatalogue(db, shopB)).toHaveLength(0);
@@ -277,7 +280,5 @@ describe("shop settings", () => {
     expect(await shopSvc.shopImageFor(db, null, shopC, "logo")).toBeNull();
     expect(await shopSvc.shopImageFor(db, sellerB, shopC, "logo")).toBeNull();
     expect(await shopSvc.shopImageFor(db, sellerC, shopC, "logo")).toMatchObject({ key: "shops/logo.webp", public: false });
-    const active = await db.select().from(pricingRules).where(and(eq(pricingRules.scope, "global"), isNull(pricingRules.endedAt)));
-    expect(active).toHaveLength(1);
   });
 });

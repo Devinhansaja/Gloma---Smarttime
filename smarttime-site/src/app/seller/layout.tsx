@@ -8,7 +8,7 @@ import { getDb } from "@/server/db/client";
 import { orders } from "@/server/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-export const metadata: Metadata = { title: { default: "Seller hub", template: "%s · Seller hub | Smarttime.lk" }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "Reseller hub", template: "%s · Reseller hub | Smarttime.lk" }, robots: { index: false } };
 
 export default async function SellerLayout({ children }: { children: React.ReactNode }) {
   const auth = await requirePermission("seller.access", "/seller");

@@ -12,7 +12,7 @@ const SORTS = [
   { id: "featured", label: "Newest" },
   { id: "low", label: "Price: low to high" },
   { id: "high", label: "Price: high to low" },
-  { id: "profit", label: "Seller margin", seller: true },
+  { id: "profit", label: "Reseller margin", seller: true },
 ];
 
 export type CatalogueQuery = { cat?: string; origin?: string; sort?: string; q?: string };

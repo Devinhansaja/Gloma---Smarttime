@@ -34,7 +34,7 @@ export default async function ImportPage() {
           <dl className="p-dl" style={{ gridTemplateColumns: "9.5rem minmax(0,1fr)" }}>
             {IMPORT_COLUMNS.map((c) => <div key={c} style={{ display: "contents" }}><dt className="mono">{c}</dt><dd>{{
               product_name: "Required. 3–160 characters.", category: "Category web address (below).", description: "Shown to sellers.", brand: "Optional.",
-              sku: "Required. Unique within your products.", option: "e.g. Black / Large.", cost_price: "Required. Your price in rupees, e.g. 1250 or 1250.50.", recommended_price: "Optional. Suggested retail price.", min_price: "Optional. Lowest price sellers may charge.",
+              sku: "Required. Unique within your products.", option: "e.g. Black / Large.", cost_price: "Required. Your price in rupees, e.g. 1250 or 1250.50.", recommended_price: "Optional. Suggested retail price.", min_price: "Optional. Lowest price resellers may charge.",
               weight_grams: "Whole grams, for delivery.", warehouse_code: "One of your warehouse codes.", opening_stock: "Whole number; needs warehouse_code.",
             }[c]}</dd></div>)}
           </dl>

@@ -23,14 +23,14 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
   const href = (t: OrderTab) => `/admin/orders?tab=${t}${channel ? `&channel=${channel}` : ""}${sp.q ? `&q=${encodeURIComponent(sp.q)}` : ""}`;
   return (
     <>
-      <PageHead kicker="Admin" title="Orders" lead="Every order on the platform. Smarttime catalogue orders are confirmed here; seller orders are confirmed by their seller." />
+      <PageHead kicker="Admin" title="Orders" lead="Every order on the platform. Smarttime catalogue orders are confirmed here; reseller orders are confirmed by the reseller." />
       <Tabs current={tab} items={TABS.map((t) => ({ key: t.key, label: `${t.label} (${counts[t.key]})`, href: href(t.key) }))} />
       <form className="o-filters" role="search" action="/admin/orders">
         <input type="hidden" name="tab" value={tab} />
         <label className="sr-only" htmlFor="aq">Search</label>
         <input id="aq" name="q" type="search" defaultValue={sp.q ?? ""} placeholder="Order number, customer name or phone" />
         <label className="sr-only" htmlFor="ach">Sold by</label>
-        <select id="ach" name="channel" defaultValue={channel ?? ""}><option value="">All sales</option><option value="marketplace">Smarttime catalogue</option><option value="sellers">Seller shops</option></select>
+        <select id="ach" name="channel" defaultValue={channel ?? ""}><option value="">All sales</option><option value="marketplace">Smarttime catalogue</option><option value="sellers">Reseller shops</option></select>
         <button className="p-btn p-btn--line p-btn--sm" type="submit">Search</button>
       </form>
       {list.length === 0 ? <Empty>No orders here.</Empty> : (

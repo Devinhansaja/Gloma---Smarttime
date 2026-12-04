@@ -157,7 +157,7 @@ export async function registerSeller(db: Db, input: SellerSignup, ctx: Ctx, opts
   if (!(await rateLimit(db, `register:ip:${ctx.ip ?? "?"}`, 10, 3600_000, now))) return fail("rate_limited", "Too many sign-ups from this network. Please try again later.");
   const email = normalizeEmail(input.email);
   const handle = input.handle.trim().toLowerCase();
-  if (!input.acceptTerms) return fail("terms", "Please accept the seller terms to continue.", "acceptTerms");
+  if (!input.acceptTerms) return fail("terms", "Please accept the reseller terms to continue.", "acceptTerms");
   if (!(await handleAvailable(db, handle))) return fail("handle_taken", "That shop link is taken. Try another.", "handle");
   const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (exists) return fail("email_taken", "An account with this email already exists. Sign in instead, or reset your password.", "email");

@@ -33,7 +33,7 @@ const PAGES = [
   ["seller-orders", "/seller/orders"],
   ["seller-order-new", "/seller/orders/new"],
   ["seller-products", "/seller/products"],
-  ["seller-discover", "/seller/products?tab=discover"],
+  ["seller-discover", "/seller/products"],
   ["seller-payouts", "/seller/payouts"],
   ["seller-shop", "/seller/shop"],
   ["invoice", "/seller/invoice/ST-10482"],

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { testDb } from "../support/db";
+import { approveAt } from "../support/approve";
 import type { Db } from "@/server/db/open";
 import { categories, inventoryBalances, organizations, priceHistory, products, stockMovements, userRoles, users } from "@/server/db/schema";
 import { grantsOf, verifyEmail, signIn, type Ctx } from "@/server/auth/service";
@@ -100,7 +101,7 @@ describe("products, review and price history", () => {
     await catalog.addProductImage(db, ownerA, pid, img, ctx);
     await catalog.submitProduct(db, ownerA, pid, ctx);
     await expect(catalog.reviewProduct(db, adminA, pid, "reject", "", ctx)).rejects.toThrow(/change/);
-    await catalog.reviewProduct(db, adminA, pid, "approve", null, ctx);
+    await approveAt(db, adminA, pid, ctx);
     expect((await catalog.getProduct(db, adminA, pid))?.product.status).toBe("approved");
   });
 

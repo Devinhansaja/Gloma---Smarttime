@@ -73,7 +73,7 @@ export default function ProductCard({ p, wide = false, priority = false }: { p: 
       </div>
       {seller && p.smart !== undefined && (
         <div className="pc__stub">
-          <div><span>Smart Price</span><b>{rs(p.smart)}</b></div>
+          <div><span>Company price</span><b>{rs(p.smart)}</b></div>
           <div><span>Margin at this price</span><b>{rs(Math.round((p.price - p.smart) * 100) / 100)} · {marginPct(p.price, p.smart)}%</b></div>
         </div>
       )}

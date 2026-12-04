@@ -10,7 +10,7 @@ import { useStore } from "@/store/state";
 const NAV = [
   { href: "/shop", label: "Catalogue" },
   { href: "/shop?origin=local", label: "Locally made" },
-  { href: "/seller", label: "Seller hub" },
+  { href: "/seller", label: "Reseller hub" },
 ];
 
 export default function StoreHeader() {
@@ -40,7 +40,7 @@ export default function StoreHeader() {
         {canSeeSmart && (
           <div className="s-mode" role="group" aria-label="View prices as">
             <button type="button" aria-pressed={!seller} onClick={() => setSeller(false)}>Shopper</button>
-            <button type="button" aria-pressed={seller} onClick={() => setSeller(true)}>Seller</button>
+            <button type="button" aria-pressed={seller} onClick={() => setSeller(true)}>Reseller</button>
           </div>
         )}
         <Link className="s-head__signin" href="/signin">Sign in</Link>

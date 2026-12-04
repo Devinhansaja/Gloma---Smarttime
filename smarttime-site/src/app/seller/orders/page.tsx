@@ -71,7 +71,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
           </table>
         </div>
       )}
-      <p className="lp-foot">Est. earnings = your price − Smart Price − delivery cost, as worked out when the order was placed. Earnings are paid out once finance is connected.</p>
+      <p className="lp-foot">Est. earnings = your price − Company price − delivery cost, as worked out when the order was placed. Earnings are paid out once finance is connected.</p>
     </>
   );
 }
