@@ -9,6 +9,8 @@ import ListingDialog, { type DialogProduct } from "@/components/seller/ListingDi
 import ShareTools from "@/components/seller/ShareTools";
 import { ActionForm } from "@/components/admin/ActionForm";
 import { rs } from "@/store/item";
+import { ORIGINS } from "@/store/data";
+import { Icon } from "@/components/ui/Icons";
 
 export const metadata: Metadata = { title: "Products" };
 
@@ -23,6 +25,8 @@ const ISSUE: Record<ListingIssue, string> = {
   out_of_stock: "Out of stock at the supplier.",
 };
 const r = (cents: number | null) => (cents === null ? "—" : rs(cents / 100));
+/** "Rs 3,950.00", as on the reseller product cards. */
+const money = (cents: number | null) => (cents === null ? "—" : `Rs ${(cents / 100).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const thumbOf = (imgs: { id: string }[]) => (imgs[0] ? `/media/products/${imgs[0].id}-sm.webp` : "");
 const days = (n: number | null) => (n === null ? null : n === 0 ? "Same day" : `${n} working day${n === 1 ? "" : "s"}`);
 
@@ -84,30 +88,30 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
                 const cover = p.images[0];
                 const url = `${site.url}/s/${shop.handle}/${p.slug}`;
                 return (
-                  <li key={p.id} className="lp-card" style={{ ["--tint" as string]: cover?.tint ?? undefined }}>
+                  <li key={p.id} className="lp-card">
+                    <p className="lp-card__origin" lang="si">{p.origin ? ORIGINS[p.origin].si ?? ORIGINS[p.origin].label : p.categoryName ?? ""}</p>
+                    <h3 className="lp-card__name">{p.name}</h3>
                     <div className="lp-card__img">
                       {cover ? <img src={`/media/products/${cover.id}-sm.webp`} alt={p.name} width={cover.width} height={cover.height} loading="lazy" /> : <span className="p-thumb" />}
                       {p.inShop && <span className="lp-card__tag">In your shop</span>}
                     </div>
-                    <div className="lp-card__body">
-                      <small className="lp-card__cat">{p.categoryName ?? "Other"} · {p.totalStock > 0 ? `${p.totalStock} in stock` : "out of stock"}</small>
-                      <b className="lp-card__name">{p.name}</b>
-                      <dl className="lp-card__prices">
-                        <div><dt>Company price</dt><dd className="mono">{p.smartFromCents === null ? <span className="lp-warn">Not priced yet</span> : <>{p.variants.length > 1 && "from "}{r(p.smartFromCents)}</>}</dd></div>
-                        <div><dt>Suggested retail</dt><dd className="mono">{r(p.recommendedFromCents)}</dd></div>
-                        <div><dt>Est. margin</dt><dd className="mono lp-profit-cell">{p.profitCents === null ? "—" : r(p.profitCents)}</dd></div>
+                    <div className="lp-card__row">
+                      <dl className="lp-card__facts">
+                        <div><dt>Selling Price:</dt><dd>{money(p.recommendedFromCents)}</dd></div>
+                        <div><dt>Stock:</dt><dd>{p.totalStock}</dd></div>
+                        <div><dt>Warranty:</dt><dd>{p.warranty ?? ""}</dd></div>
                       </dl>
-                      <small className="lp-card__meta">{[p.supplierName, days(p.dispatchDays) && `Dispatch: ${days(p.dispatchDays)}`, p.warranty && `Warranty: ${p.warranty}`].filter(Boolean).join(" · ")}</small>
-                      <div className="lp-card__acts">
-                        {p.inShop ? <Link className="s-btn s-btn--sm s-btn--line" href="/seller/products?tab=mine">Edit price</Link>
-                          : readOnly || p.smartFromCents === null ? <span className="lp-warn">Can&apos;t add yet</span>
-                            : <ListingDialog mode="add" shopId={shop.id} handle={shop.handle} product={dp} />}
-                      </div>
-                      {p.inShop && shop.status === "approved" && (
-                        <ShareTools url={url} text={p.name} description={p.description} photos={p.images.map((i) => `/media/products/${i.id}`)} />
-                      )}
-                      {!p.inShop && <small className="lp-card__hint">Add it to your shop to get your own link to share.</small>}
+                      {p.inShop ? <Link className="lp-cartbtn lp-cartbtn--done" href="/seller/products?tab=mine" aria-label={`${p.name} is in your shop: edit your price`} title="In your shop: edit your price"><Icon id="check" size={22} /></Link>
+                        : readOnly || p.smartFromCents === null ? null
+                          : <ListingDialog mode="add" shopId={shop.id} handle={shop.handle} product={dp} round />}
                     </div>
+                    <div className="lp-card__pills">
+                      <span className="lp-pill lp-pill--smart">{p.smartFromCents === null ? "Company price: not set" : <>Company price: {money(p.smartFromCents)}</>}</span>
+                      {p.profitCents !== null && <span className="lp-pill lp-pill--profit">Profit: {money(p.profitCents)}</span>}
+                    </div>
+                    {p.inShop && shop.status === "approved" && (
+                      <ShareTools url={url} text={p.name} description={p.description} photos={p.images.map((i) => `/media/products/${i.id}`)} />
+                    )}
                   </li>
                 );
               })}

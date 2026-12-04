@@ -20,10 +20,11 @@ function CloseOnDone({ close }: { close: () => void }) {
  * Add a product to the shop, or edit a listing: one selling price per option, live profit per sale.
  * The figures here are for guidance; the server checks every price again (never below the lowest allowed).
  */
-export default function ListingDialog({ mode, shopId, handle, product, listing, label }: {
+export default function ListingDialog({ mode, shopId, handle, product, listing, label, round }: {
   mode: "add" | "edit"; shopId: string; handle: string; product: DialogProduct;
   listing?: { id: string; title: string | null; description: string | null; featured: boolean };
   label?: string;
+  round?: boolean; // a round cart button (reseller product cards)
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const start = () => Object.fromEntries(product.variants.map((v) => [v.id, String(v.price ?? v.recommended ?? v.lowest)]));
@@ -34,9 +35,13 @@ export default function ListingDialog({ mode, shopId, handle, product, listing, 
 
   return (
     <>
-      <button type="button" className={`s-btn s-btn--sm ${mode === "add" ? "s-btn--ink" : "s-btn--line d-edit"}`} onClick={open} aria-label={t}>
-        <Icon id={mode === "add" ? "plus" : "sliders"} size={15} /> {label ?? (mode === "add" ? "Add" : "Edit")}
-      </button>
+      {round ? (
+        <button type="button" className="lp-cartbtn" onClick={open} aria-label={t} title={t}><Icon id="cartPlus" size={22} /></button>
+      ) : (
+        <button type="button" className={`s-btn s-btn--sm ${mode === "add" ? "s-btn--ink" : "s-btn--line d-edit"}`} onClick={open} aria-label={t}>
+          <Icon id={mode === "add" ? "plus" : "sliders"} size={15} /> {label ?? (mode === "add" ? "Add" : "Edit")}
+        </button>
+      )}
       <dialog ref={ref} className="d-dialog" aria-label={t} onClick={(e) => { if (e.target === ref.current) close(); }}>
         <ActionForm action={mode === "add" ? addListingAction : updateListingAction} className="d-dialog__in">
           <CloseOnDone close={close} />

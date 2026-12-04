@@ -33,6 +33,7 @@ export function WhatsApp({ size = 26 }: P) {
 /** Line icons for features and categories. */
 const ICONS: Record<string, React.ReactNode> = {
   store: <><path d="M4 10v10h16V10" /><path d="M3 10 5 4h14l2 6" /><path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" /><path d="M10 20v-5h4v5" /></>,
+  cartPlus: <><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.1L21 7H6.1" /><circle cx="9.5" cy="19.5" r="1.4" /><circle cx="17" cy="19.5" r="1.4" /><path d="M13.5 8.5v4M11.5 10.5h4" /></>,
   bag: <><path d="M5 8h14l-1.2 12.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z" /><path d="M9 10V6.5a3 3 0 0 1 6 0V10" /></>,
   minus: <path d="M5 12h14" />,
   close: <><path d="M6 6l12 12" /><path d="M18 6 6 18" /></>,

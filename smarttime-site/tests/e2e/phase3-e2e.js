@@ -109,7 +109,9 @@ async function signIn(page, email, password) {
       const row = sel.locator(".lp-card", { hasText: "Retro Desk Fan" });
       await row.waitFor();
       expect(await row.locator(".lp-card__img img").count() === 1, "product photo shown");
-      expect((await row.locator(".lp-card__prices dd").first().innerText()).trim() === "Rs 3,900", "company price Rs 3,900 not shown");
+      expect((await row.locator(".lp-pill--smart").innerText()).trim() === "Company price: Rs 3,900.00", "company price Rs 3,900 not shown");
+      expect((await row.locator(".lp-pill--profit").innerText()).trim() === "Profit: Rs 1,050.00", "profit = selling 4,950 − company 3,900");
+      expect((await row.locator(".lp-card__facts").innerText()).includes("Rs 4,950.00"), "selling price shown");
       await row.getByRole("button", { name: /add retro desk fan to your shop/i }).click();
       const dlg = sel.getByRole("dialog", { name: /add retro desk fan/i });
       await dlg.locator("input[id^=lp-]").fill("3800");
@@ -213,7 +215,7 @@ async function signIn(page, email, password) {
       await prices.getByRole("button", { name: /save prices/i }).click();
       await adm.getByText(/prices saved/i).first().waitFor({ timeout: 15000 });
       await sel.goto(`${BASE}/seller/products?q=desk+fan`);
-      expect((await sel.locator(".lp-card", { hasText: "Retro Desk Fan" }).locator(".lp-card__prices dd").first().innerText()).trim() === "Rs 4,000", "company price should now be Rs 4,000");
+      expect((await sel.locator(".lp-card", { hasText: "Retro Desk Fan" }).locator(".lp-pill--smart").innerText()).trim() === "Company price: Rs 4,000.00", "company price should now be Rs 4,000");
       await sel.goto(`${BASE}/shop`);
       await sel.getByRole("group", { name: "View prices as" }).waitFor();
     });
