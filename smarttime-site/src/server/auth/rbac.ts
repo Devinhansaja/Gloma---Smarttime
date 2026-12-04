@@ -105,3 +105,6 @@ export function assertShopAccess(grants: readonly Grant[], shopId: string, perm:
 export function assertOrgAccess(grants: readonly Grant[], organizationId: string, perm: Permission) {
   if (!canAccessOrg(grants, organizationId, perm)) throw new AccessDenied();
 }
+
+/** Smarttime staff who hold this permission across every shop and organisation. */
+export const staffCan = (grants: readonly Grant[], perm: Permission) => platformWide(grants, perm);

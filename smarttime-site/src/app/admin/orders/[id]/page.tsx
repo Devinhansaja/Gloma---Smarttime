@@ -1,0 +1,90 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { requirePermission } from "@/server/auth/session";
+import { actorOf } from "@/server/auth/guard";
+import { getDb } from "@/server/db/client";
+import { AccessDenied, staffCan } from "@/server/auth/rbac";
+import { adminOrder } from "@/server/orders/service";
+import { CHANNEL_LABEL, type Channel, type GroupStatus, type OrderStatus } from "@/server/orders/machine";
+import { formatLkr } from "@/server/lib/money";
+import { fmtDateTime, PageHead } from "@/components/admin/ui";
+import { GroupPill, OrderPill, paymentLabel } from "@/components/orders/Pills";
+import OrderActions from "@/components/orders/OrderActions";
+import Events from "@/components/orders/Events";
+
+export const metadata = { title: "Order" };
+
+export default async function AdminOrder({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const auth = await requirePermission("orders.read_all", "/admin/orders");
+  const actor = actorOf(auth);
+  const d = await adminOrder(await getDb(), actor, id).catch((e) => { if (e instanceof AccessDenied) notFound(); throw e; });
+  const { order: o, financials: f } = d;
+  const status = o.status as OrderStatus;
+  const seller = o.shopId !== null;
+  return (
+    <>
+      <p style={{ marginBottom: ".8rem" }}><Link href="/admin/orders">← Orders</Link></p>
+      <PageHead kicker={`${CHANNEL_LABEL[o.channel as Channel]} · ${fmtDateTime(o.placedAt)}`} title={o.reference}
+        lead={<><OrderPill status={status} /> · {paymentLabel(o.paymentStatus)} · sold by {d.shop ? <Link href={`/s/${d.shop.handle}`}>{d.shop.name}</Link> : "Smarttime"}</>} />
+      {status === "on_hold" && <div className="o-warn" style={{ marginBottom: "1rem" }}>On hold: {o.holdReason}</div>}
+      {status === "cancelled" && <div className="o-warn" style={{ marginBottom: "1rem" }}>Cancelled: {o.cancelReason}</div>}
+      <div className="o-grid">
+        <div style={{ display: "grid", gap: "1.2rem" }}>
+          <section className="o-card" aria-labelledby="i-h">
+            <h2 id="i-h">Products</h2>
+            <div className="p-scroll" style={{ border: 0 }}><table className="p-table">
+              <thead><tr><th>Product</th><th>Parcel</th><th className="num">Qty</th><th className="num">Price</th><th className="num">Smart Price</th><th className="num">Supplier price</th></tr></thead>
+              <tbody>{d.items.map((i) => (
+                <tr key={i.id}><td>{i.productName}{i.optionLabel && <span className="o-sub">{i.optionLabel}</span>}<span className="o-sub mono">{i.sku}</span></td>
+                  <td>{d.groups.find((g) => g.g.id === i.groupId)?.g.number}</td><td className="num mono">{i.qty}</td>
+                  <td className="num mono">{formatLkr(i.unitPriceCents)}</td><td className="num mono">{formatLkr(i.unitSmartCents)}</td><td className="num mono">{formatLkr(i.unitCostCents)}</td></tr>
+              ))}</tbody>
+            </table></div>
+          </section>
+          <section className="o-card" aria-labelledby="p-h">
+            <h2 id="p-h">Parcels</h2>
+            {d.groups.map(({ g, supplier }) => (
+              <div key={g.id} className="o-line">
+                <span>Parcel {g.number}: {supplier}<span className="o-sub">Collect {formatLkr(g.codAmountCents)}{g.dueBy ? ` · dispatch by ${fmtDateTime(g.dueBy)}` : ""}{d.reservations.some((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id) ? ` · from ${[...new Set(d.reservations.filter((r) => d.items.find((i) => i.id === r.r.orderItemId)?.groupId === g.id).map((r) => r.warehouse))].join(", ")}` : ""}</span></span>
+                <GroupPill status={g.status} />
+              </div>
+            ))}
+          </section>
+          <section className="o-card" aria-labelledby="c-h">
+            <h2 id="c-h">Customer</h2>
+            <dl className="o-dl">
+              <dt>Name</dt><dd>{o.customerName}</dd>
+              <dt>Phone</dt><dd>{o.customerPhone}{o.customerPhone2 && ` · ${o.customerPhone2}`}</dd>
+              <dt>Address</dt><dd>{o.address}, {o.city}{o.postalCode ? ` ${o.postalCode}` : ""}, {o.district}</dd>
+              {o.deliveryInstructions && <><dt>Courier note</dt><dd>{o.deliveryInstructions}</dd></>}
+              {o.sellerNote && <><dt>Seller note</dt><dd>{o.sellerNote}</dd></>}
+            </dl>
+          </section>
+          <section className="o-card" aria-labelledby="e-h"><h2 id="e-h">History</h2><Events events={d.events} /></section>
+        </div>
+        <div style={{ display: "grid", gap: "1.2rem", alignSelf: "start" }}>
+          {staffCan(actor.grants, "orders.support") && (
+            <section className="o-card" aria-labelledby="a-h"><h2 id="a-h">Actions</h2>
+              <OrderActions orderId={o.id} status={status} groups={d.groups.map((g) => g.g.status as GroupStatus)} btn="p-btn p-btn--sm" />
+            </section>
+          )}
+          <section className="o-card" aria-labelledby="m-h">
+            <h2 id="m-h">Money (when placed)</h2>
+            <div className="o-money">
+              <div><span>Sales</span><span className="mono">{formatLkr(f.salesCents)}</span></div>
+              <div className="neg"><span>Supplier price</span><span className="mono">{formatLkr(f.supplierCostCents)}</span></div>
+              <div><span>Smarttime margin</span><span className="mono">{formatLkr(f.platformMarginCents)}</span></div>
+              {!seller && <div><span>Retail margin (Smarttime)</span><span className="mono">{formatLkr(f.retailMarginCents)}</span></div>}
+              {seller && <div><span>Seller gross margin</span><span className="mono">{formatLkr(f.sellerGrossCents)}</span></div>}
+              <div className="neg"><span>Delivery cost (estimate)</span><span className="mono">{formatLkr(f.deliveryCostCents)}</span></div>
+              <div><span>Delivery charge to customer</span><span className="mono">{formatLkr(f.deliveryChargeCents)}</span></div>
+              {seller && <div className="total"><span>Seller estimated earnings</span><span className="mono">{formatLkr(f.sellerEstimatedCents)}</span></div>}
+              <div className={seller ? "" : "total"}><span>Cash on delivery</span><span className="mono">{formatLkr(o.codAmountCents)}</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}

@@ -9,6 +9,9 @@ import { endRuleAction, setRuleAction } from "@/server/pricing/actions";
 import { formatPercent } from "@/server/pricing/engine";
 import { formatLkr } from "@/server/lib/money";
 import { ActionForm, FieldError } from "@/components/admin/ActionForm";
+import { staffCan } from "@/server/auth/rbac";
+import { deliverySettings } from "@/server/orders/service";
+import { deliverySettingsAction } from "@/server/orders/actions";
 import { Empty, fmtDateTime, PageHead } from "@/components/admin/ui";
 
 export const metadata = { title: "Pricing" };
@@ -20,7 +23,7 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
   const { history } = await searchParams;
   const db = await getDb();
   const actor = actorOf(auth);
-  const [rules, cats, orgs, pr, approved] = await Promise.all([
+  const [rules, cats, orgs, pr, approved, delivery] = await Promise.all([
     listRules(db, actor, { ended: !!history }),
     listCategories(db),
     db.select({ id: organizations.id, name: organizations.name }).from(organizations).where(eq(organizations.status, "approved")).orderBy(asc(organizations.name)),
@@ -28,7 +31,10 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
     db.selectDistinct({ id: products.id, org: products.organizationId, cat: products.categoryId })
       .from(products).innerJoin(productVariants, eq(productVariants.productId, products.id))
       .where(eq(products.status, "approved")),
+    deliverySettings(db),
   ]);
+  const canSettings = staffCan(auth.grants, "settings.manage");
+  const rupees = (c: number | null) => (c == null ? "" : String(c / 100));
   const unpriced = approved.filter((p) => !pr.ruleFor(p.org, p.cat)).length;
   const amount = (r: (typeof rules)[number]) => r.feeType === "fixed"
     ? `${formatLkr(r.fixedCents ?? 0)} per unit`
@@ -101,6 +107,32 @@ export default async function Pricing({ searchParams }: { searchParams: Promise<
           </ActionForm>
         </aside>
       </div>
+
+      <section className="p-card" aria-labelledby="del-h" style={{ marginTop: "1.2rem" }}>
+        <h2 id="del-h">Delivery</h2>
+        <p className="lp-foot" style={{ marginTop: 0 }}>
+          Courier cost is what one parcel costs to send; an order from two suppliers is two parcels. It comes off the seller&apos;s estimated earnings.
+          The delivery charge is what the customer pays on top of the products, once per seller order. Orders stay closed until both are set.
+        </p>
+        {(delivery.costCents == null || delivery.chargeCents == null) && (
+          <div className="s-note" style={{ margin: ".6rem 0", background: "var(--bad-bg)", color: "var(--bad)" }}>
+            <span><b>Ordering is closed.</b> Set both delivery figures to open checkout and manual orders.</span>
+          </div>
+        )}
+        <p style={{ fontSize: ".9rem" }}>
+          Now: courier cost <b className="mono">{delivery.costCents == null ? "not set" : formatLkr(delivery.costCents)}</b> per parcel ·
+          customer charge <b className="mono">{delivery.chargeCents == null ? "not set" : delivery.chargeCents === 0 ? "free" : formatLkr(delivery.chargeCents)}</b> per order
+        </p>
+        {canSettings ? (
+          <ActionForm action={deliverySettingsAction} success="Delivery figures saved. New orders use them; placed orders keep theirs.">
+            <div className="p-row">
+              <div className="s-field"><label htmlFor="dl-cost">Courier cost per parcel (Rs)</label><input id="dl-cost" name="cost" inputMode="decimal" defaultValue={rupees(delivery.costCents)} required /><FieldError name="cost" /></div>
+              <div className="s-field"><label htmlFor="dl-charge">Delivery charge to the customer (Rs)</label><input id="dl-charge" name="charge" inputMode="decimal" defaultValue={rupees(delivery.chargeCents)} placeholder="0 for free delivery" required /><FieldError name="charge" /></div>
+            </div>
+            <div><button className="p-btn" type="submit">Save delivery figures</button></div>
+          </ActionForm>
+        ) : <p className="o-sub">Changing these needs the settings permission.</p>}
+      </section>
     </>
   );
 }

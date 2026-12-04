@@ -39,7 +39,7 @@ Supplier registration + verification statuses, admin review queue, supplier dash
 ### Phase 3: seller and marketplace ← done (see IMPLEMENTATION_STATUS.md)
 Seller onboarding with approval, pricing engine (configurable fixed/% rules, Smart Price, permitted price range), Discover / My shop sourcing, storefront settings, `/shop` and `/s/[handle]` on the database.
 
-### Phase 4: orders
+### Phase 4: orders ← done (see IMPLEMENTATION_STATUS.md; the cart stays in the browser and is checked by the server, see FEATURE_GAP_ANALYSIS.md §5)
 Server cart, idempotent checkout, manual orders, order state machine with event history, transactional stock reservation, fulfilment groups per supplier, supplier picking/packing queues.
 
 ### Phase 5: logistics

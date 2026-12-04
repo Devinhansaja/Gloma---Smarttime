@@ -71,7 +71,7 @@ export default function CartDrawer() {
         {lines.length > 0 && (
           <div className="s-sum">
             <div><span>Subtotal</span><span className="mono">{rs(sub)}</span></div>
-            <div><span>Delivery (cash on delivery)</span><span>Calculated when you order</span></div>
+            <div><span>Delivery (cash on delivery)</span><span>Shown at checkout</span></div>
             <Link className="s-btn s-btn--ink s-btn--block" href="/checkout" onClick={() => setDrawer(false)} style={{ marginTop: ".6rem" }}>
               Checkout <Icon id="check" size={16} />
             </Link>

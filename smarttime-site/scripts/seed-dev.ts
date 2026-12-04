@@ -10,7 +10,7 @@
  *
  * Also creates (all test data): the 11 categories, warehouse MAIN, the sample catalogue (19 products with their
  * Pexels photos, see docs/ASSET_LICENSES.md) as approved products of the test supplier, a global pricing rule and
- * eight of those products in the test seller's shop.
+ * eight of those products in the test seller's shop, and delivery figures (Rs 350 per parcel, no charge to the customer).
  * The pricing rule (LKR 200 per unit) is the worked example from the project brief, NOT a real Smarttime margin;
  * real margins must be set by Smarttime in /admin/pricing.
  */
@@ -20,7 +20,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { openDatabase } from "../src/server/db/open";
 import {
-  categories, listingPrices, organizations, pricingRules, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
+  categories, listingPrices, organizations, platformSettings, pricingRules, productImages, products, productVariants, sellerProfiles, shopListings, shops, userRoles, users, warehouses,
 } from "../src/server/db/schema";
 import { processProductImage, storage } from "../src/server/lib/files";
 import { applyMovement } from "../src/server/inventory/service";
@@ -103,6 +103,13 @@ async function main() {
     await db.insert(listingPrices).values(vs.map((v) => ({ listingId: l.id, variantId: v.id, priceCents: v.recommendedCents ?? v.costCents + TEST_MARGIN })));
   }
   if (added) console.log(`Added ${added} sample products.`);
+
+  // TEST VALUES ONLY, taken from the brief's worked example (Rs 350 courier cost per parcel, no charge to the customer).
+  // The real figures are a business decision for Smarttime; set them in Admin > Pricing. Existing values are kept.
+  await db.insert(platformSettings).values([
+    { key: "delivery.cost_cents", value: 35000 },
+    { key: "delivery.customer_charge_cents", value: 0 },
+  ]).onConflictDoNothing();
 
   await close();
   console.log("Seeded development test accounts (see scripts/seed-dev.ts for the sign-in details).");

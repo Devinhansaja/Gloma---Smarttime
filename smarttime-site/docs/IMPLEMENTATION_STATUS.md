@@ -63,10 +63,31 @@ Legend: **Done** (built and tested) · **Partial** · **Not started** · **Block
 | Confidential figures | Done | Supplier price, Smart Price and margins are never sent to shoppers (checked by tests on the HTML and React payload); the Seller view toggle and calculator show only for signed-in sellers |
 | Product fields | Done | Slug, origin, warranty, returns, dispatch days, suggested retail and lowest allowed price per option (editor and CSV import) |
 | Seller's own products | Not started | Removed the old browser-only feature; needs a policy decision (see `FEATURE_GAP_ANALYSIS.md` §5) |
-| Order, payout and invoice pages in the seller hub | Partial | Still sample data, labelled; real orders arrive in Phase 4 |
+| Order, payout and invoice pages in the seller hub | Partial | Orders are real since Phase 4; Overview, payouts and invoices are still sample data, labelled |
 | Delivery fees | Not started | Shown as "Calculated when you order"; set in Phase 5 |
 
-## Phases 4–8
+## Phase 4: orders (branch `feature/platform-phase-4`)
+
+| Feature | Status | Notes |
+|---|---|---|
+| Checkout (`/checkout`) | Done | Cash on delivery only. The server prices every line again from the database and never trusts the browser's prices; if anything changed (price, stock, product withdrawn) the order is not placed and the cart is refreshed with the new figures. One order per seller, so a cart with products from two shops makes two orders. Rate limit: 20 orders per hour per network |
+| Idempotent placement | Done | One key per checkout page (and per manual order form): pressing twice, retrying or two tabs give the same order. Enforced by a unique index on (key, shop) and tested with concurrent submissions |
+| Customer order page (`/orders/[key]`) | Done | Reached with a private key derived from the checkout key (only a hash is stored). Shows progress, items, cash to pay and the seller's contact; no costs; not indexed, no referrer |
+| Cart | Partial | Kept in the browser and checked by the server (quote on the checkout page, again when placing). A server-side cart from the plan is not built; see `FEATURE_GAP_ANALYSIS.md` §5 |
+| Manual orders (`/seller/orders/new`) | Done | Facebook, WhatsApp, Instagram, TikTok, telephone, offline. Several products, selling price checked against the lowest allowed, live estimate of Smart Price, delivery cost and earnings (worked out again on the server), customer and delivery fields, seller note. Created confirmed with stock reserved in the same transaction; not created at all if stock is short |
+| Order state machine | Done (to dispatch) | Pending confirmation → stock reserved → processing → packed → ready for dispatch → dispatched; exceptions: out of stock, on hold (resumes where it was), cancelled (before any dispatch). Payment status is separate (COD: to collect). In transit, delivered, returns and refunds come with Phases 5 and 7 |
+| Event history | Done | Every change is an `order_events` row with who, when, from and to; a database trigger blocks UPDATE, DELETE and TRUNCATE |
+| Stock reservation | Done | Reserved when the seller (or staff, for Smarttime's own orders) confirms, in one transaction with row locks, oldest-stock warehouses first; no overselling (tested with concurrent confirmations). Released on cancel; consumed on dispatch, which writes one `dispatch` stock movement, once |
+| Fulfilment groups | Done | One parcel per supplier organisation, each with its own status, cash to collect and a dispatch target from the products' dispatch days. The order's status follows its least advanced parcel |
+| Supplier queue (`/supplier/orders`) | Done | To pick, picking, packed, ready, dispatched; oldest and overdue first; strict one-step actions; parcel page with "report a problem" (puts the order on hold and tells the seller); printable packing slip with no prices except the cash to collect. A supplier sees only its own parcels |
+| Seller orders (`/seller/orders`) | Done | Lists with counts and search; order page with confirm, hold, resume and cancel (with reason), money summary (no supplier price), parcels, history, WhatsApp message with the customer's order link. Nav badge counts orders to confirm |
+| Admin orders (`/admin/orders`) | Done | All orders, Smarttime's own orders to confirm, every figure (supplier price, margins, seller earnings), reservations by warehouse, actions |
+| Delivery figures (`/admin/pricing`) | Done | Courier cost per parcel and the customer's delivery charge per order, stored in `platform_settings`; ordering stays closed until both are set. The development seed sets Rs 350 and Rs 0 as labelled test values from the brief's example, not real figures |
+| Order figures | Done | Snapshotted when placed (prices, Smart Price, supplier price, rule): sales = supplier price + Smarttime margin + retail margin + seller gross margin (database CHECK). Later rule changes don't touch placed orders |
+| Notifications | Partial | New order (seller, supplier) and problem reported (seller) are written to the development outbox only; nothing is sent until a mail provider is configured |
+| Couriers, delivery, payouts | Not started | Phases 5 and 6 |
+
+## Phases 5–8
 
 Not started. See `IMPLEMENTATION_PLAN.md`.
 

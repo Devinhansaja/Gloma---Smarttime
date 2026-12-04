@@ -6,7 +6,7 @@ import { ActionForm, FieldError } from "@/components/admin/ActionForm";
 import { Empty, fmtDateTime, PageHead } from "@/components/admin/ui";
 
 export const metadata = { title: "Inventory" };
-const REASON: Record<string, string> = { opening: "Opening stock", receipt: "Stock received", adjustment: "Count adjustment", damage: "Damaged / lost", correction: "Correction", import: "CSV import", transfer_in: "Transfer in", transfer_out: "Transfer out" };
+const REASON: Record<string, string> = { opening: "Opening stock", receipt: "Stock received", adjustment: "Count adjustment", damage: "Damaged / lost", correction: "Correction", import: "CSV import", transfer_in: "Transfer in", transfer_out: "Transfer out", dispatch: "Order dispatched" };
 
 export default async function Inventory() {
   const { actor, org, db } = await supplierContext();

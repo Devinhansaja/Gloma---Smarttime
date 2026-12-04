@@ -1,17 +1,28 @@
 # Test report
 
-Date: 4 Dec 2026 · Branch `feature/platform-phase-3` · Node 24.20, Next.js 16.5.0
+Date: 4 Dec 2026 · Branch `feature/platform-phase-4` · Node 24.20, Next.js 16.5.0
 
 | Suite | Command | Result |
 |---|---|---|
 | Typecheck | `npm run lint` (tsc --noEmit) | Pass |
-| Unit (Phase 1–2 suites + pricing engine, store helpers, slugs) | `npm test` | 39 / 39 pass |
-| Integration (services on in-memory PostgreSQL / PGlite) | `npm test` | 59 / 59 pass (13 auth, 22 Phase 2, 24 Phase 3) |
+| Unit (Phase 1–2 suites + pricing engine, store helpers, slugs, order rules) | `npm test` | 54 / 54 pass (15 order state machine, figures and input) |
+| Integration (services on in-memory PostgreSQL / PGlite) | `npm test` | 82 / 82 pass (13 auth, 22 Phase 2, 24 Phase 3, 23 Phase 4) |
 | End-to-end, Phase 1 | `npm run test:e2e` | 12 / 12 steps pass |
 | End-to-end, Phase 2 | `npm run test:e2e` | 12 / 12 steps pass |
 | End-to-end, Phase 3 (shopper, seller and admin in parallel browser contexts) | `npm run test:e2e` | 12 / 12 steps pass |
-| Store and seller visual QA (23 pages and states × 1440 px and 390 px, development data) | `node scripts/qa-store.js http://localhost:3100 "" 1440,390` | 46 / 46: no horizontal overflow, no console errors |
+| End-to-end, Phase 4 (shopper, seller, supplier and admin) | `npm run test:e2e` | 10 / 10 steps pass |
+| Store, seller and supplier visual QA (26 pages and states × 1440 px and 390 px, development data; places one test order) | `node scripts/qa-store.js http://localhost:3100 "" 1440,390` | 52 / 52: no horizontal overflow, no console errors |
 | Production build | `npm run build` | Pass |
+
+## What the Phase 4 tests cover
+
+Unit: which order actions each status allows (no cancel after dispatch); parcels move one step at a time; the order status follows the least advanced parcel; the customer's four steps; the brief's acceptance figures (customer pays 4,000; supplier 2,000; margin 200; courier 350 → gross 1,800, estimated 1,450) and that the split adds up; margin once per unit and delivery once per parcel; Smarttime keeps the retail margin on its own orders; fractions, negative and below-Smart-Price figures refused; phone numbers normalised; addresses, districts, postal codes and manual channels validated.
+
+Integration: ordering closed until delivery figures are set and only `settings.manage` can set them; the acceptance checkout with its stored financials; the same key returns the same order, including two submissions at once; changed price or stock refuses the order and returns fresh quotes; the customer view has no costs; other sellers, suppliers and shoppers cannot read or act on an order, and a seller cannot read the staff view; confirm reserves stock; a supplier sees only its own parcels; steps out of order refused; dispatch writes one stock movement and lowers on hand and reserved once; history in order and immutable (UPDATE and DELETE fail); a later pricing rule doesn't change a placed order; out of stock, then confirm after a restock; two confirmations for the last unit: exactly one wins; hold and resume; a two-supplier Smarttime order (retail margin, two parcels, delivery cost 700, aggregate status, no cancel after one parcel left); manual orders (lowest price, stock, idempotency, access, unapproved shop).
+
+End-to-end: a shopper buys the kettle from the test shop (cash on delivery) and lands on the order page · the customer page has no confidential fields, is noindex, unknown keys are 404, the cart is cleared · the seller sees it to confirm with Rs 800 estimated earnings and no supplier price · confirming reserves the stock and the customer page follows · the supplier starts picking, packs, readies and dispatches, one step at a time, and the packing slip shows the reference and cash to collect · the stock history has the dispatch and the order can no longer be cancelled; the customer sees "On the way" · the seller adds a WhatsApp order for two kettles, is stopped below the lowest price, sees Rs 1,050 estimated before and after saving · staff see both orders with every figure · staff reject a bad delivery figure, then set Rs 400 and Rs 150 and checkout shows the new total · no uncaught page errors.
+
+Fixed during testing: a seller could call the staff order view and see supplier prices (now staff only); the order status badge reused the cart-count class and was pushed off the card; the seller's WhatsApp button had no style.
 
 ## What the Phase 3 tests cover
 
@@ -62,4 +73,4 @@ Protected-page redirect · 3-step seller registration with live handle check and
 
 All phases: 
 
-PostgreSQL server (only PGlite was available on this machine; the same SQL migrations are used); load and concurrency beyond unique-constraint races; email delivery (no provider); Vercel deployment with a database.
+PostgreSQL server (only PGlite was available on this machine; the same SQL migrations are used); load and concurrency beyond unique-constraint races; email delivery (no provider); Vercel deployment with a database. Admin order screens are covered by the e2e test but not by the visual QA screenshots (the QA script does not sign in as staff).

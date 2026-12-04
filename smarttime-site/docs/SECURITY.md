@@ -50,9 +50,20 @@ Stock changes are a single guarded UPDATE plus an append-only `stock_movements` 
 - Shop images are re-encoded to WebP by sharp (metadata removed) with minimum sizes; product photo downloads are offered only for approved products.
 - Forms keep what the person typed when the server returns errors, and still work without JavaScript.
 
+## Orders (Phase 4)
+
+- **Prices from the server only.** Checkout and manual orders send what the person saw; the server prices every line again from the database inside the order transaction and refuses the order if anything changed. All figures are integer cents and snapshotted on the order.
+- **Confidential figures.** The customer's page and every shopper payload carry no supplier price, Smart Price or margin (checked by the e2e test on the HTML and React payload). Sellers see their Smart Price and earnings but never the supplier price; the admin order view needs `orders.read_all`, which no seller or supplier role has (a test covers a seller calling it directly).
+- **Customer access.** The order page key is `HMAC(server secret, "order-access:" + checkout key)`, 32 characters; only its SHA-256 is stored. Pages with the key are `noindex` and send no referrer.
+- **Idempotency.** A unique index on (checkout key, shop) makes a repeated or concurrent submission return the first order instead of a second one.
+- **Stock.** Reservations and dispatch run in transactions with row locks; CHECK constraints keep `reserved ≤ on_hand`. Concurrent confirmations for the last unit: exactly one succeeds (tested).
+- **Scope.** Sellers act only on their own shop's orders, suppliers only on their own organisation's parcels, and Smarttime's own orders only by staff with `orders.support`. Unknown or other people's orders are 404.
+- **History.** `order_events` is append-only (database trigger). Delivery figure changes are audited.
+- **Abuse.** Checkout: 20 orders per hour per network; cart quotes: 120 per hour.
+
 ## Audit
 
-`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. Phase 3 adds pricing rules set and ended, listings added, changed (with old and new prices) and removed, and shop settings and image changes. A database trigger blocks UPDATE, DELETE and TRUNCATE.
+`audit_logs` records registrations, verification, sign-in success / failure / rate-limit / block, sign-out, password reset, status changes and two-step events, with IP and user agent. Phase 2 adds supplier registration, documents, submissions and decisions, product create / edit / photo / review / archive, price changes, imports, warehouses, stock adjustments, category changes, user and shop status changes, two-step resets and document downloads. Phase 3 adds pricing rules set and ended, listings added, changed (with old and new prices) and removed, and shop settings and image changes. Phase 4 adds delivery figure changes; order changes are in the append-only `order_events` history. A database trigger blocks UPDATE, DELETE and TRUNCATE.
 
 ## Secrets
 

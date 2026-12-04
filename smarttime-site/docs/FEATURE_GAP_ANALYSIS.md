@@ -86,3 +86,6 @@ The landing page, branding, footage, GSAP motion, the Ledger store design and it
 8. Subscription plans and prices (none are invented here).
 9. Highest price a seller may charge (today only a sanity ceiling of Rs 10,000,000 applies) and whether suppliers may set one.
 10. Whether Smarttime's own catalogue (`/shop`) should sell only products whose supplier gave a suggested retail price (current rule), and at that price.
+11. Delivery figures (Phase 4): today one courier cost per parcel (taken off the seller's estimated earnings) and one delivery charge per order paid by the customer. Real amounts, per-district rates, and who keeps the customer's delivery charge (now: added to the seller's earnings) need a decision. The development database uses Rs 350 / Rs 0 as labelled test values.
+12. Cart (Phase 4): the plan said "server cart"; the cart stays in the browser and the server checks and re-prices it on the checkout page and again when placing. A saved server cart (across devices, for signed-in customers) can be added if wanted.
+13. Storefront orders (Phase 4) reserve stock only when the seller confirms them after calling the customer, so a busy product can run out between ordering and confirming (the order then shows "Out of stock"). Reserving at placement instead would hold stock for orders that are never confirmed. Manual orders reserve at once.

@@ -317,7 +317,7 @@ export async function shopCatalogue(db: Db, shopId: string, opts: { slug?: strin
  * Smarttime's own catalogue (/shop): sellable variants that have a suggested retail price at or above their Smart
  * Price. Products without a suggested retail price are only sold through seller shops.
  */
-export async function marketplaceCatalogue(db: Db, f: { slug?: string; search?: string; categorySlug?: string } = {}): Promise<Sellable[]> {
+export async function marketplaceCatalogue(db: Db, f: { slug?: string; search?: string; categorySlug?: string; productIds?: string[] } = {}): Promise<Sellable[]> {
   const items = await loadSellable(db, f);
   return items.flatMap((p) => {
     const variants = p.variants.filter((v) => v.smartCents !== null && v.recommendedCents !== null && v.recommendedCents >= lowestSellingPrice(v.smartCents, v.minPriceCents));

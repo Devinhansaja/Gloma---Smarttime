@@ -1,5 +1,6 @@
 /**
- * Visual QA for the store + seller redesign pages.
+ * Visual QA for the store, seller and supplier pages. Places one real test order on the development database
+ * (cash on delivery, test customer) so the order pages have something to show.
  *   node scripts/qa-store.js [baseUrl] [outDir] [widths]
  * Output: docs/screenshots/store/<width>-<name>.png, plus a report of
  * horizontal overflow and console errors per page.
@@ -29,6 +30,7 @@ const PAGES = [
   ["storefront-product", "/s/test-shop/kettle"],
   ["seller", "/seller"],
   ["seller-orders", "/seller/orders"],
+  ["seller-order-new", "/seller/orders/new"],
   ["seller-products", "/seller/products"],
   ["seller-discover", "/seller/products?tab=discover"],
   ["seller-payouts", "/seller/payouts"],
@@ -70,37 +72,67 @@ const PAGES = [
     }
 
     // Interactions: add to cart, open drawer
-    await page.goto(BASE + "/shop/earbuds", { waitUntil: "load" });
+    await page.goto(BASE + "/s/test-shop/earbuds", { waitUntil: "load" });
     await page.waitForTimeout(500);
     await page.getByRole("button", { name: /add to cart/i }).first().click();
     await page.waitForTimeout(600);
     await check("cart-drawer");
     await page.screenshot({ path: path.join(OUT, `${w}-cart-drawer.png`) });
 
-    // Checkout with an item: submit empty -> validation, then valid -> preview confirmation
+    // Checkout with an item: submit empty -> validation, then valid -> a real test order and the customer's order page
     await page.goto(BASE + "/checkout", { waitUntil: "load" });
-    await page.waitForTimeout(500);
-    await page.getByRole("button", { name: /place order|confirm/i }).first().click();
-    await page.waitForTimeout(400);
+    await page.getByRole("button", { name: /place order/i }).first().waitFor();
+    await page.waitForTimeout(800);
+    await page.getByRole("button", { name: /place order/i }).first().click();
+    await page.waitForTimeout(600);
     await check("checkout-errors");
     await page.screenshot({ path: path.join(OUT, `${w}-checkout-errors.png`), fullPage: true });
-    await page.fill("#co-name", "Test Customer").catch(() => {});
-    await page.fill("#co-phone", "0700000000").catch(() => {});
-    await page.fill("#co-address", "12 Sample Road").catch(() => {});
-    await page.fill("#co-city", "Kandy").catch(() => {});
-    await page.selectOption("#co-district", { label: "Kandy" }).catch(() => {});
-    await page.getByRole("button", { name: /place order|confirm/i }).first().click();
+    await page.fill("#co-customerName", "QA Test Customer");
+    await page.fill("#co-customerPhone", "0700000000");
+    await page.fill("#co-address", "12 Sample Road");
+    await page.fill("#co-city", "Kandy");
+    await page.selectOption("#co-district", "Kandy");
+    await page.getByRole("button", { name: /place order/i }).first().click();
+    await page.waitForURL(/\/orders\/[A-Za-z0-9_-]{20,}$/, { timeout: 30000 });
     await page.waitForTimeout(500);
-    await check("checkout-done");
-    await page.screenshot({ path: path.join(OUT, `${w}-checkout-done.png`), fullPage: true });
+    await check("order-placed");
+    await page.screenshot({ path: path.join(OUT, `${w}-order-placed.png`), fullPage: true });
 
-    // Order dialog
+    // The seller's view of that order
     await page.goto(BASE + "/seller/orders", { waitUntil: "load" });
+    await page.locator("a.o-ref").first().click();
+    await page.waitForURL(/\/seller\/orders\/[0-9a-f-]{36}$/);
     await page.waitForTimeout(500);
-    await page.locator(".d-ocard").first().click();
-    await page.waitForTimeout(500);
-    await check("order-dialog");
-    await page.screenshot({ path: path.join(OUT, `${w}-order-dialog.png`) });
+    await check("seller-order");
+    await page.screenshot({ path: path.join(OUT, `${w}-seller-order.png`), fullPage: true });
+    await page.getByRole("button", { name: "Confirm order" }).click();
+    await page.getByText("Confirmed, stock reserved").first().waitFor({ timeout: 15000 });
+
+    // Supplier: queue, parcel and packing slip
+    const sup = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1, isMobile: mobile, hasTouch: mobile });
+    const sp = await sup.newPage();
+    sp.on("pageerror", (e) => errors.push(e.message));
+    await sp.goto(BASE + "/signin", { waitUntil: "load" });
+    await sp.fill("#si-email", "supplier@dev.smarttime.test");
+    await sp.fill("#si-pw", "Dev-supplier-2026!");
+    await sp.getByRole("button", { name: /^sign in$/i }).click();
+    await sp.waitForURL(/\/supplier$/, { timeout: 30000 });
+    for (const [name, url] of [["supplier-orders", "/supplier/orders?tab=to_pick"]]) {
+      await sp.goto(BASE + url, { waitUntil: "load" });
+      await sp.waitForTimeout(500);
+      await sp.screenshot({ path: path.join(OUT, `${w}-${name}.png`), fullPage: true });
+    }
+    const parcel = await sp.locator("a.o-ref").first().getAttribute("href").catch(() => null);
+    if (parcel) {
+      for (const [name, url] of [["supplier-parcel", parcel], ["packing-slip", parcel + "/slip"]]) {
+        await sp.goto(BASE + url, { waitUntil: "load" });
+        await sp.waitForTimeout(500);
+        const overflow = await sp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        report.push({ w, name, overflow, wide: "", errors: "" });
+        await sp.screenshot({ path: path.join(OUT, `${w}-${name}.png`), fullPage: true });
+      }
+    }
+    await sup.close();
 
     // Create shop: step 1 validation (signed-out view)
     await ctx.clearCookies();

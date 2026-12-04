@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 /**
  * Browser-side store state: the cart and the shopper/seller price view.
  * A cart line keeps what was shown when it was added (name, option, price, photo, shop) so the drawer can draw it
- * without a request. These prices are for display only: the server prices every order again (Phase 4).
+ * without a request. These prices are for display only: checkout asks the server for current prices and stock
+ * (`refresh`), and the server prices the order again when it is placed.
  */
 export type CartLine = {
   key: string; // shop handle (or "smarttime") + variant id
@@ -19,7 +20,8 @@ export type CartLine = {
   tint: string;
   href: string;
   shop: string | null; // seller handle; null = Smarttime's own catalogue
-  max: number; // stock when added
+  max: number; // stock when added (or when last checked)
+  problem?: string | null; // set by refresh(): unavailable, out_of_stock, not_enough
 };
 export type NewLine = Omit<CartLine, "key" | "qty">;
 
@@ -30,6 +32,8 @@ type Store = {
   setQty: (key: string, qty: number) => void;
   remove: (key: string) => void;
   clear: () => void;
+  /** Applies current prices and stock from the server; lines that can't be bought are kept but marked. */
+  refresh: (quotes: { shop: string | null; variantId: string; price: number | null; available: number; ok: boolean; problem: string | null }[]) => void;
   count: number;
   drawer: boolean;
   setDrawer: (v: boolean) => void;
@@ -80,12 +84,20 @@ export function StoreProvider({ children, canSeeSmart = false }: { children: Rea
   }, []);
   const remove = useCallback((key: string) => setCart((c) => c.filter((l) => l.key !== key)), []);
   const clear = useCallback(() => setCart([]), []);
+  const refresh = useCallback<Store["refresh"]>((quotes) => {
+    setCart((c) => c.map((l) => {
+      const q = quotes.find((x) => x.variantId === l.variantId && x.shop === l.shop);
+      if (!q) return l;
+      const problem = q.problem === "price_changed" ? null : q.problem;
+      return { ...l, price: q.price ?? l.price, max: q.available, qty: q.available > 0 ? Math.min(l.qty, q.available, MAX_QTY) : l.qty, problem };
+    }));
+  }, []);
   const setSeller = useCallback((v: boolean) => setSellerState(v), []);
 
   const value = useMemo<Store>(() => ({
-    ready, cart, add, setQty, remove, clear, count: cart.reduce((s, l) => s + l.qty, 0),
+    ready, cart, add, setQty, remove, clear, refresh, count: cart.reduce((s, l) => s + l.qty, 0),
     drawer, setDrawer, canSeeSmart, seller: canSeeSmart && seller, setSeller,
-  }), [ready, cart, add, setQty, remove, clear, drawer, canSeeSmart, seller, setSeller]);
+  }), [ready, cart, add, setQty, remove, clear, refresh, drawer, canSeeSmart, seller, setSeller]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

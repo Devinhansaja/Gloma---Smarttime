@@ -36,6 +36,20 @@
       "when": 1796359853432,
       "tag": "0004_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796361948092,
+      "tag": "0005_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796361953099,
+      "tag": "0006_order_history",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,8 @@ Conventions: UUID primary keys (`gen_random_uuid()`), `timestamptz` in UTC (show
 | `0002_catalog_inventory.sql` | Catalogue and inventory tables below |
 | `0003_stock_ledger.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `stock_movements` |
 | `0004_marketplace.sql` | Phase 3 tables and columns below. Adds `products.slug` as nullable, fills it from the name and id, then makes it NOT NULL, so existing rows migrate safely |
+| `0005_orders.sql` | Phase 4 tables and enums below; adds `dispatch` to `movement_reason` |
+| `0006_order_history.sql` | Triggers that block UPDATE, DELETE and TRUNCATE on `order_events` |
 
 ## Tables (Phase 1)
 
@@ -62,10 +64,22 @@ Stock changes run one guarded `UPDATE … WHERE on_hand + delta >= reserved` and
 
 Smart Price, the lowest allowed price and availability are computed when read, never stored, so a rule change or a stock change applies at once.
 
+## Tables (Phase 4)
+
+| Table | Purpose | Key constraints |
+|---|---|---|
+| `orders` | One order per seller (or one Smarttime order) | `reference` `^ST-[0-9A-Z]{8}$` unique; `channel` ∈ marketplace, shop, facebook, whatsapp, instagram, tiktok, phone, offline, and `channel = 'marketplace'` exactly when `shop_id` is null; `status` (order_status, the brief's full list) and `payment_status` (separate enum); `held_from` set exactly when on hold; `total_cents = items_cents + delivery_charge_cents`, COD between 0 and total; unique (`idempotency_key`, `shop_id`) NULLS NOT DISTINCT; `access_token_hash` (SHA-256 of the customer's key) unique |
+| `fulfilment_groups` | One parcel per supplier organisation | Unique (order, organisation) and (order, number); own status (pending → stock_reserved → processing → packed → ready_for_dispatch → dispatched, or cancelled), COD amount, `due_by` and a timestamp per step |
+| `order_items` | Lines with a snapshot | `unit_price_cents ≥ unit_smart_cents ≥ unit_cost_cents > 0`, `qty` 1–100, the pricing rule used, product name, option and SKU as sold |
+| `order_financials` | Money view at placement (one row per order) | `sales = supplier cost + platform margin + retail margin + seller gross`; delivery cost, delivery charge and seller estimated earnings |
+| `stock_reservations` | Stock held for an order line in one warehouse | `qty > 0`; status active / released / consumed, `closed_at` set exactly when not active |
+| `order_events` | Immutable history | bigserial id; order, kind, from / to status, actor, note, time. Append-only (trigger in `0006`) |
+| `platform_settings` | Key → JSON value set by staff | `delivery.cost_cents`, `delivery.customer_charge_cents`; who changed it and when (also audited) |
+
 ## Roles
 
 `super_admin`, `platform_admin`, `finance_officer`, `support_officer` (staff), `supplier_owner`, `supplier_staff`, `warehouse_operator` (scoped to an organisation), `seller` (scoped to a shop), `customer`, `courier_operator`.
 
 ## Coming in later phases
 
-Stock reservations (the `reserved` column already exists), orders (orders, items with price snapshots, events, fulfilment groups), shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.
+Shipments, ledger (accounts, transactions, entries), payouts, returns, notifications. See `IMPLEMENTATION_PLAN.md`.

@@ -33,10 +33,10 @@ A paper-and-ink look: hairline rules, monospaced figures, numbered products ("No
 |---|---|
 | `/shop` | The Catalogue: category index, origin filter (imported, locally made, branded), sort (featured, deals, price, highest profit), search (`?q=`) |
 | `/shop/[slug]` | Product page: hover zoom, stock, warranty, COD delivery, cart, Facebook/WhatsApp share, and the **Margin studio** price slider for sellers |
-| Cart drawer, `/checkout` | Cash-on-delivery checkout with Sri Lankan mobile and district validation. Submitting shows a clearly labelled preview confirmation; no order is created |
+| Cart drawer, `/checkout` | Cash-on-delivery checkout with Sri Lankan mobile and district validation. The server re-prices the cart and places a real order in the database, then shows the customer's order page (`/orders/[key]`). Closed until Smarttime sets the delivery figures |
 | `/signin`, `/create-shop` | Sign in and a 3-step shop sign-up with a shop link preview. Front-end only; nothing is sent or stored |
 | `/seller` | Seller hub overview: profit ledger, weekly profit chart (hover, keyboard, table view), order pipeline, next payout, best earners |
-| `/seller/orders` | Kanban board (Pending, Courier, Delivered, Returned) with an order dialog: tracking timeline, profit, invoice, WhatsApp update |
+| `/seller/orders` | Real orders: lists to confirm, in progress, dispatched, cancelled; order page with confirm, hold, cancel, money and history; `/seller/orders/new` for WhatsApp, Facebook and phone orders |
 | `/seller/products` | My shop / Catalogue lists with Smart Price, selling price and profit bars; add or remove products |
 | `/seller/payouts`, `/seller/shop` | Payout stub and history; shop link with copy and share |
 | `/seller/invoice/[id]` | Printable invoice, watermarked SAMPLE |
@@ -46,8 +46,8 @@ A paper-and-ink look: hairline rules, monospaced figures, numbered products ("No
 - **Sample data** lives in `src/store/data.ts` (products, orders, payouts, seller). Customers are fictional, phone numbers are masked, and every seller page carries a "Sample data" banner.
 - **State** (cart, seller's products, chosen prices) is kept in the browser's localStorage only.
 - Product photos: Pexels, listed in `docs/ASSET_LICENSES.md`.
-- QA: `node scripts/qa-store.js http://localhost:3100 docs/screenshots/store 1440,1024,768,390,360` captures every page, checks overflow and console errors, and runs add-to-cart, checkout and order-dialog flows.
-- To go live, the forms, cart, orders and payouts need a real backend; none is connected.
+- QA: `node scripts/qa-store.js http://localhost:3100 docs/screenshots/store 1440,1024,768,390,360` captures every page, checks overflow and console errors, and runs add-to-cart, places one test order, and captures the seller's and supplier's order pages.
+- Orders run on the platform database (see `docs/IMPLEMENTATION_STATUS.md`); couriers, payouts and real notifications are not connected yet.
 
 ## Edit content
 Everything is in **`src/config/site.ts`**: text, stats, links, categories, FAQ, contact details and footage.

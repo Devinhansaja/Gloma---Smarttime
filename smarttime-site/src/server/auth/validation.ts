@@ -14,11 +14,8 @@ export const phoneSchema = z.string().trim()
 export const handleSchema = z.string().trim().toLowerCase()
   .regex(/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/, "Use 3–40 letters, numbers or hyphens (not at the start or end).");
 
-export const DISTRICTS = [
-  "Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara",
-  "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya",
-  "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya",
-] as const;
+import { DISTRICTS } from "@/store/districts";
+export { DISTRICTS };
 
 export const sellerSignupSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your name.").max(120),

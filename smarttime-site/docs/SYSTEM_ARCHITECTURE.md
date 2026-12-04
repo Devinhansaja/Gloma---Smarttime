@@ -45,7 +45,7 @@ Browser ──► Next.js (App Router, React 19)
 
 ## Existing front end
 
-The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; Since Phase 3 the store (`/shop`, `/s/[handle]`) and the seller's Products and My shop pages read the database; the cart keeps a snapshot of what was shown and the server will re-price it at checkout (Phase 4). Seller orders, payouts and invoices remain sample data (marked on screen) until Phases 4–6.
+The landing page, Ledger store and seller hub are unchanged in design. The seller hub now requires a real session and shows the real account and shop; Since Phase 3 the store (`/shop`, `/s/[handle]`) and the seller's Products and My shop pages read the database; the cart keeps a snapshot of what was shown and the server re-prices it at checkout. Since Phase 4 checkout places real cash-on-delivery orders, and seller, supplier and admin order screens read the database (`src/server/orders/`: pure rules in `machine.ts` and `figures.ts`, transactions in `service.ts`, form endpoints in `actions.ts`). Seller Overview, payouts and invoices remain sample data (marked on screen) until Phase 6.
 
 ## Environments
 

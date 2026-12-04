@@ -5,14 +5,13 @@ import { createContext, useContext } from "react";
 import { usePathname } from "next/navigation";
 import Logo from "@/components/ui/Logo";
 import { Icon } from "@/components/ui/Icons";
-import { ORDERS } from "@/store/data";
 import { signOutAction } from "@/server/auth/actions";
 
-export type SellerAccount = { name: string; email: string; shop: { name: string; handle: string; status: string } | null };
+export type SellerAccount = { name: string; email: string; shop: { name: string; handle: string; status: string } | null; toConfirm: number };
 
-const NAV = [
+const nav = (toConfirm: number) => [
   { href: "/seller", label: "Overview", icon: "dash" },
-  { href: "/seller/orders", label: "Orders", icon: "truck", count: ORDERS.filter((o) => o.status === "pending").length },
+  { href: "/seller/orders", label: "Orders", icon: "truck", count: toConfirm },
   { href: "/seller/products", label: "Products", icon: "box" },
   { href: "/seller/payouts", label: "Payouts", icon: "wallet" },
   { href: "/seller/shop", label: "My shop", icon: "store" },
@@ -24,6 +23,7 @@ export const useSellerAccount = () => useContext(AccountCtx);
 
 export default function SellerShell({ account, children }: { account: SellerAccount; children: React.ReactNode }) {
   const path = usePathname();
+  const NAV = nav(account.toConfirm);
   const isCur = (href: string) => (href === "/seller" ? path === href : path.startsWith(href));
 
   return (
@@ -39,7 +39,7 @@ export default function SellerShell({ account, children }: { account: SellerAcco
           {NAV.map((n) => (
             <Link key={n.href} href={n.href} aria-current={isCur(n.href) ? "page" : undefined}>
               <Icon id={n.icon} size={19} /> {n.label}
-              {n.count ? <span className="c" aria-label={`${n.count} pending`}>{n.count}</span> : null}
+              {n.count ? <span className="c" aria-label={`${n.count} to confirm`}>{n.count}</span> : null}
             </Link>
           ))}
         </nav>
@@ -68,10 +68,10 @@ export default function SellerShell({ account, children }: { account: SellerAcco
               <span>Smarttime is reviewing your shop. You can look around; customers can&apos;t see your shop yet.</span>
             </div>
           )}
-          {!/^\/seller\/(products|shop)/.test(path) && (
+          {!/^\/seller\/(products|shop|orders)/.test(path) && (
             <div className="d-banner" role="note">
               <span className="s-demo">Sample data</span>
-              <span>You are signed in to your real account. Orders, customers and payouts on this page are still examples until those parts are connected. Products and your shop are real.</span>
+              <span>You are signed in to your real account. The figures and payouts on this page are still examples until finance is connected. Orders, products and your shop are real.</span>
             </div>
           )}
           {children}

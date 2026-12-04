@@ -157,7 +157,7 @@ export const inventoryBalances = pgTable("inventory_balances", {
   check("inventory_reserved_range", sql`${t.reserved} >= 0 AND ${t.reserved} <= ${t.onHand}`),
 ]);
 
-export const movementReason = pgEnum("movement_reason", ["opening", "receipt", "adjustment", "damage", "correction", "transfer_in", "transfer_out", "import"]);
+export const movementReason = pgEnum("movement_reason", ["opening", "receipt", "adjustment", "damage", "correction", "transfer_in", "transfer_out", "import", "dispatch"]);
 
 /** Append-only stock ledger: every change to on-hand stock. Blocked from UPDATE/DELETE by a trigger (migration 0003). */
 export const stockMovements = pgTable("stock_movements", {

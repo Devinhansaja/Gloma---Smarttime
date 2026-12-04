@@ -45,6 +45,19 @@ All return form state (`ok`, `error`, field `errors`, optional `code`). Services
 | `saveShopSettingsAction` | same | `seller.shop.manage` on that shop | Name, description, brand colour, contacts, social links, delivery and returns text |
 | `uploadShopImageAction`, `removeShopImageAction` | same | same | `kind` ∈ logo (at least 200 × 200, cropped square 512) or cover (at least 1000 × 300, cropped 2400 × 800); JPEG, PNG or WebP, re-encoded to WebP |
 
+## Phase 4 server actions (`src/server/orders/actions.ts`)
+
+| Action | Who | What |
+|---|---|---|
+| `quoteCartAction(lines)` | Anyone | Prices `{variantId, shopId, qty}` lines from the database; returns current price, stock and a problem per line (unavailable, out of stock, not enough, price changed). Rate limit 120 per hour per network |
+| `placeOrderAction(state, formData)` | Anyone | Fields: `lines` (JSON, with the prices the shopper saw), customer fields, `idempotencyKey`. Re-prices on the server; on a change returns `cart` (fresh quotes) and places nothing; on success returns `next` = `/orders/[key]`. Rate limit 20 per hour per network |
+| `manualOrderAction(state, formData)` | Seller of the shop (`seller.orders.manage`) | `shopId`, `lines` (JSON `{variantId, qty, price}` in rupees), `channel`, customer fields, `sellerNote`, `idempotencyKey`. Returns `next` = `/seller/orders/[id]?created=1` |
+| `orderAction(state, formData)` | Seller of the shop, or staff with `orders.support` | `orderId`, `op` ∈ confirm, cancel, hold, resume; `reason` (3+ characters) for cancel and hold |
+| `groupAction(state, formData)` | Supplier staff of the parcel's organisation (`supplier.orders.fulfil`) | `groupId`, `step` ∈ start_picking, pack, ready, dispatch (only the next step is accepted) |
+| `deliverySettingsAction(state, formData)` | `settings.manage` | `cost` and `charge` in rupees |
+
+Service layer: `src/server/orders/service.ts` (`placeCheckout`, `createManualOrder`, `confirmOrder`, `cancelOrder`, `holdOrder`, `resumeOrder`, `advanceGroup`, reads for each portal); pure rules in `machine.ts` and `figures.ts`.
+
 ## Route handlers
 
 | Route | Access | Response |
@@ -68,6 +81,11 @@ All return form state (`ok`, `error`, field `errors`, optional `code`). Services
 | `/shop`, `/shop/[slug]`, `/s/[handle]`, `/s/[handle]/[slug]` | Public; unknown products and unapproved shops are 404 |
 | `/seller/products` (`?tab=discover`, `q`, `cat`, `sort`, `stock`), `/seller/shop` | `seller.access`, own shop only |
 | `/admin/pricing` (`?history=1`) | `pricing.manage` (+ two-step) |
+| `/checkout` | Public; closed until delivery figures are set |
+| `/orders/[key]` | Anyone holding the key (the customer); noindex, no referrer |
+| `/seller/orders`, `/seller/orders/[id]`, `/seller/orders/new` | `seller.orders.manage`, own shop only |
+| `/supplier/orders` (`?tab=`), `/supplier/orders/[id]`, `/supplier/orders/[id]/slip` | `supplier.orders.fulfil`, own organisation's parcels only |
+| `/admin/orders` (`?tab=`, `q`), `/admin/orders/[id]` | `orders.read_all` (+ two-step); actions need `orders.support` |
 | `/dev/outbox` | Development only |
 
 ## Service functions (for later API routes)
