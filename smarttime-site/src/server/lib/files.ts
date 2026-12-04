@@ -8,12 +8,12 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import sharp, { type Metadata } from "sharp";
 
-const ROOT = () => path.resolve(process.cwd(), process.env.STORAGE_DIR ?? ".data/uploads");
+const ROOT = () => path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.STORAGE_DIR ?? ".data/uploads");
 const SAFE_KEY = /^[a-z0-9-]+(?:\/[a-z0-9-]+)*\.[a-z0-9]+$/;
 
 function resolveKey(key: string) {
   if (!SAFE_KEY.test(key)) throw new Error("Invalid storage key");
-  return path.join(ROOT(), ...key.split("/"));
+  return path.join(/*turbopackIgnore: true*/ ROOT(), ...key.split("/"));
 }
 
 export const storage = {

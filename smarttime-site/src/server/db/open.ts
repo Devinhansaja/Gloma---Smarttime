@@ -21,7 +21,7 @@ export async function openDatabase(url: string, opts: { migrate?: boolean } = {}
   if (url.startsWith("pglite:")) {
     const where = url.slice("pglite:".length);
     const memory = where === "memory" || where === "";
-    const dir = memory ? "" : path.resolve(process.cwd(), where);
+    const dir = memory ? "" : path.resolve(/*turbopackIgnore: true*/ process.cwd(), where);
     if (dir) fs.mkdirSync(path.dirname(dir), { recursive: true });
     const client = memory ? new PGlite() : new PGlite(dir);
     const db = drizzlePglite(client, { schema });

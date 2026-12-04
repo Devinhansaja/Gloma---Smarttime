@@ -9,6 +9,9 @@ const nextConfig: NextConfig = {
   images: { formats: ["image/avif", "image/webp"] },
   // Database drivers run on the server only and must not be bundled (PGlite ships WASM + data files).
   serverExternalPackages: ["@electric-sql/pglite", "pg", "sharp"],
+  // Server functions never read these at run time (videos and images are served as static files); keeps them under
+  // the host's function size limit.
+  outputFileTracingExcludes: { "/**": ["public/**", "docs/**", ".data/**", "tests/**", "scripts/**", ".next-*/**"] },
   // Product photos (up to 15 MB each, several per upload) and verification documents go through server actions.
   // The proxy buffers request bodies; its limit must match, or larger uploads would be cut short.
   experimental: { serverActions: { bodySizeLimit: "60mb" }, proxyClientMaxBodySize: "60mb" },
